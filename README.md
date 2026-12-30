@@ -4,6 +4,7 @@
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![GitHub last commit](https://img.shields.io/github/last-commit/CarloMicieli/commander)
+[![CI](https://github.com/CarloMicieli/commander/actions/workflows/ci.yml/badge.svg)](https://github.com/CarloMicieli/commander/actions/workflows/ci.yml)
 
 ---
 

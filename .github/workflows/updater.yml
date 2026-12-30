@@ -1,0 +1,67 @@
+name: Biweekly Dependency Update
+
+on:
+  schedule:
+    # GitHub Actions has no native biweekly cron. Keep the Sunday 00:00
+    # trigger and skip every other week in the schedule check.
+    - cron: '0 0 * * 0'
+  workflow_dispatch:
+
+jobs:
+  update-dependencies:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: 🗓️ Check biweekly schedule
+        id: schedule
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            epoch_week=$(( $(date -u +%s) / 604800 ))
+            if (( epoch_week % 2 == 0)); then
+              echo "run=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "run=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+      - name: 📂 Checkout
+        if: steps.schedule.outputs.run == 'true'
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: 🦀 Install Rust toolchain
+        if: steps.schedule.outputs.run == 'true'
+        uses: dtolnay/rust-toolchain@1.101.0
+
+      - name: 🦀 Install cargo-edit
+        if: steps.schedule.outputs.run == 'true'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-edit
+
+      - name: 🦀 Upgrade dependencies
+        if: steps.schedule.outputs.run == 'true'
+        run: cargo upgrade --pinned --recursive=false # Updates Cargo.toml only
+
+      - name: 🦀 Update Cargo.lock
+        if: steps.schedule.outputs.run == 'true'
+        run: cargo update # Ensures lockfile matches new TOML
+
+      - name: Create Pull Request
+        if: steps.schedule.outputs.run == 'true'
+        uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: 'chore: biweekly cargo update'
+          title: 'chore: biweekly cargo update'
+          body: |
+            Automated biweekly dependency updates for commander project.
+            - Updated `Cargo.lock`
+          branch: automated-dep-update
+          delete-branch: true
