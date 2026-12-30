@@ -1,0 +1,75 @@
+# =========================
+# Rust / Cargo
+# =========================
+/target/
+
+# Keep Cargo.lock for applications!
+# Uncomment the following line if this is a library:
+# /Cargo.lock
+
+# Rust build artifacts
+*.rs.bk
+
+# =========================
+# Environment / Secrets
+# =========================
+.env
+.env.*
+!.env.example
+
+# =========================
+# SQLx
+# =========================
+.sqlx/
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.sqlite-shm
+*.sqlite-wal
+
+# =========================
+# egui / eframe
+# =========================
+
+# Application-generated files
+/config.local.toml
+/settings.local.toml
+
+# =========================
+# IDEs / Editors
+# =========================
+
+# VS Code
+.vscode/
+
+# JetBrains
+.idea/
+
+# Vim
+*.swp
+*.swo
+*~
+
+# =========================
+# OS-generated files
+# =========================
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# =========================
+# Logs
+# =========================
+*.log
+/logs/
+
+# =========================
+# Temporary files
+# =========================
+*.tmp
+*.bak
+*.orig
+*.old
