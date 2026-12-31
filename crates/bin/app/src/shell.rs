@@ -26,18 +26,18 @@ enum ShellAction {
 
 /// The state of the main window.
 pub struct CommanderApp {
-    localization: Localization,
-    info: AppInfo,
     about_open: bool,
+    info: AppInfo,
+    localization: Localization,
 }
 
 impl CommanderApp {
     /// Creates the window with no dialog open.
     pub fn new(localization: Localization, info: AppInfo) -> Self {
         Self {
-            localization,
-            info,
             about_open: false,
+            info,
+            localization,
         }
     }
 
@@ -79,8 +79,8 @@ fn top_bar(ui: &mut Ui, localization: &Localization) -> Option<ShellAction> {
         .inner_margin(Margin::symmetric(theme::PADDING, 0));
     Panel::top("top-bar")
         .exact_size(theme::TOP_BAR_HEIGHT)
-        .resizable(false)
         .frame(frame)
+        .resizable(false)
         .show(ui, |ui| {
             ui.horizontal_centered(|ui| {
                 ui.label(RichText::new(APP_NAME).font(theme::semi_bold(20.0)));
@@ -126,8 +126,8 @@ fn menu_icon() -> Atom<'static> {
             paint: Arc::new(|ui: &Ui, args: AtomPaintArgs| {
                 let rect = args.rect;
                 let stroke = Stroke::new(ICON_LINE_WIDTH, args.fallback_text_color);
-                for y in [rect.top(), rect.center().y, rect.bottom()] {
-                    ui.painter().hline(rect.x_range(), y, stroke);
+                for line_y in [rect.top(), rect.center().y, rect.bottom()] {
+                    ui.painter().hline(rect.x_range(), line_y, stroke);
                 }
             }),
             size: ICON_SIZE,
@@ -149,8 +149,8 @@ mod tests {
     fn window(locale: Locale) -> Harness<'static, CommanderApp> {
         let app = CommanderApp::new(assert_ok!(Localization::new(locale)), AppInfo::current());
         let mut harness = Harness::builder()
-            .with_size([1024.0, 600.0])
             .with_context_setup(theme::install)
+            .with_size([1024.0, 600.0])
             .build_ui_state(|ui, app: &mut CommanderApp| app.show(ui), app);
         harness.run();
         harness
@@ -259,10 +259,10 @@ mod tests {
 
         harness.event(Event::Key {
             key: QUIT.logical_key,
+            modifiers: QUIT.modifiers,
             physical_key: None,
             pressed: true,
             repeat: false,
-            modifiers: QUIT.modifiers,
         });
 
         assert!(asks_to_close(&mut harness));

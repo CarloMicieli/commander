@@ -9,20 +9,20 @@ const WIDTH: f32 = 460.0;
 /// What the About dialog says about the application.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppInfo {
-    version: &'static str,
     author: String,
     license: &'static str,
     repository: &'static str,
+    version: &'static str,
 }
 
 impl AppInfo {
     /// Returns the information of this build, taken from the `Cargo.toml` of the workspace.
     pub fn current() -> Self {
         Self {
-            version: env!("CARGO_PKG_VERSION"),
             author: author_names(env!("CARGO_PKG_AUTHORS")),
             license: env!("CARGO_PKG_LICENSE"),
             repository: env!("CARGO_PKG_REPOSITORY"),
+            version: env!("CARGO_PKG_VERSION"),
         }
     }
 }

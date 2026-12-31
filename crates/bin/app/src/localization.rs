@@ -54,26 +54,26 @@ pub enum LocalizationError {
     /// The translation file is not valid Fluent syntax.
     #[error("the translations for {locale:?} are not valid: {details}")]
     Syntax {
-        /// The locale of the file.
-        locale: Locale,
         /// The problems reported by the parser.
         details: String,
+        /// The locale of the file.
+        locale: Locale,
     },
     /// The same key appears more than once in a translation file.
     #[error("the translations for {locale:?} have repeated keys: {details}")]
     RepeatedKey {
-        /// The locale of the file.
-        locale: Locale,
         /// The problems reported while the messages were added.
         details: String,
+        /// The locale of the file.
+        locale: Locale,
     },
 }
 
 /// Looks up the translated text in the current locale, which can change at run time.
 pub struct Localization {
-    locale: Locale,
     english: FluentBundle<FluentResource>,
     italian: FluentBundle<FluentResource>,
+    locale: Locale,
 }
 
 impl Localization {
@@ -83,9 +83,9 @@ impl Localization {
     /// Returns an error when a translation file is not valid.
     pub fn new(locale: Locale) -> Result<Self, LocalizationError> {
         Ok(Self {
-            locale,
             english: bundle(Locale::EnUs, Locale::EnUs.source())?,
             italian: bundle(Locale::ItIt, Locale::ItIt.source())?,
+            locale,
         })
     }
 
@@ -115,8 +115,8 @@ impl Localization {
 
 fn bundle(locale: Locale, source: &str) -> Result<FluentBundle<FluentResource>, LocalizationError> {
     let resource = FluentResource::try_new(source.to_owned()).map_err(|(_, errors)| LocalizationError::Syntax {
-        locale,
         details: format!("{errors:?}"),
+        locale,
     })?;
 
     let mut bundle = FluentBundle::new(vec![locale.identifier()]);
@@ -125,8 +125,8 @@ fn bundle(locale: Locale, source: &str) -> Result<FluentBundle<FluentResource>, 
     bundle
         .add_resource(resource)
         .map_err(|errors| LocalizationError::RepeatedKey {
-            locale,
             details: format!("{errors:?}"),
+            locale,
         })?;
     Ok(bundle)
 }
@@ -189,9 +189,9 @@ mod tests {
     #[test]
     fn it_should_fall_back_to_english_when_a_translation_is_missing() {
         let localization = Localization {
-            locale: Locale::ItIt,
             english: assert_ok!(bundle(Locale::EnUs, "only-english = Hello")),
             italian: assert_ok!(bundle(Locale::ItIt, "other = Altro")),
+            locale: Locale::ItIt,
         };
 
         assert_eq!("Hello", localization.text("only-english"));

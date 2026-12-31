@@ -2,10 +2,9 @@
 
 Each record explains one significant decision: its context, the options, and the consequences.
 
-| ADR                                      | Title                    | Status   |
-| ---------------------------------------- | ------------------------ | -------- |
-| [0001](0001-choice-of-technology.md)     | Choice of technology     | Accepted |
-| [0002](0002-localization-with-fluent.md) | Localization with Fluent | Accepted |
+| ADR                                  | Title                | Status   |
+| ------------------------------------ | -------------------- | -------- |
+| [0001](0001-choice-of-technology.md) | Choice of technology | Accepted |
 
 ## When to write one
 

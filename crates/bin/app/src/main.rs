@@ -20,11 +20,11 @@ fn main() -> anyhow::Result<()> {
 
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
-            .with_title(APP_NAME)
             .with_app_id(APP_ID)
             .with_icon(icon)
             .with_inner_size(INITIAL_SIZE)
-            .with_min_inner_size(MINIMUM_SIZE),
+            .with_min_inner_size(MINIMUM_SIZE)
+            .with_title(APP_NAME),
         ..Default::default()
     };
 

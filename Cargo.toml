@@ -1,5 +1,5 @@
 [workspace]
-members = [
+members           = [
     "crates/architecture-tests",
     "crates/bin/app",
     "crates/libs/common",
@@ -10,27 +10,26 @@ members = [
     "crates/libs/layout",
     "crates/libs/layout-editor",
 ]
-resolver = "2"
+resolver          = "2"
 
 [workspace.package]
-authors         = ["CarloMicieli <piovarolo@gmail.com>"]
-description     = "Control model railways through Digital Command Control (DCC)"
-edition         = "2024"
-license         = "Apache-2.0"
-repository      = "https://github.com/CarloMicieli/commander"
-rust-version    = "1.101.0"
-version         = "0.1.0"
+authors           = ["CarloMicieli <piovarolo@gmail.com>"]
+description       = "Control model railways through Digital Command Control (DCC)"
+edition           = "2024"
+license           = "Apache-2.0"
+repository        = "https://github.com/CarloMicieli/commander"
+rust-version      = "1.101.0"
+version           = "0.1.0"
 
 [workspace.dependencies]
-anyhow      = "1.0.105"
-eframe      = { version = "0.38.1", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "wayland", "x11"] }
-fluent      = "0.17.0"
-sys-locale  = "0.3.2"
-thiserror   = "2.0.28"
-unic-langid = { version = "0.9.6", features = ["macros"] }
+anyhow            = "1.0.105"
+fluent            = "0.17.0"
+sys-locale        = "0.3.2"
+thiserror         = "2.0.28"
+unic-langid       = { version = "0.9.6", features = ["macros"] }
 # Never called. Its default features load the Wayland libraries at run time and draw the title bar
 # where the desktop does not. `eframe` turns them on only together with `wgpu`.
-winit       = "0.30.13"
+winit             = "0.30.13"
 
 # Tests
 claims            = "0.8.0"
@@ -38,14 +37,27 @@ egui_kittest      = "0.38.1"
 pretty_assertions = "1.4.1"
 rstest            = "0.29.1"
 
+[workspace.dependencies.eframe]
+version           = "0.38.1"
+default-features  = false
+features          = [
+    "accesskit",
+    "clipboard",
+    "default_fonts",
+    "glow",
+    "links",
+    "wayland",
+    "x11",
+]
+
 [profile.dev]
-debug = 2
+debug             = 2
 
 [profile.dev.package."*"]
-debug = 0
+debug             = 0
 
 [profile.release]
-debug = 1
+debug             = 1
 
 [profile.release.package."*"]
-debug = 0
+debug             = 0
