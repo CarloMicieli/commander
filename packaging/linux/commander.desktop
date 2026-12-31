@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Commander
+Comment=Control model railways through Digital Command Control (DCC)
+Comment[it]=Controlla i plastici ferroviari tramite Digital Command Control (DCC)
+Exec=commander
+Icon=commander
+Terminal=false
+Categories=Utility;
+Keywords=DCC;railway;train;locomotive;
+Keywords[it]=DCC;ferrovia;treno;locomotiva;

@@ -60,6 +60,10 @@ git config core.hooksPath .githooks
 - Maintain a respectful tone in reviews; reference the Code of Conduct when necessary.
 - Maintainers may squash, rebase, or request changes before merging.
 
+## Releasing
+
+Maintainers publish new versions as described in [docs/releasing.md](docs/releasing.md).
+
 ## Thank You
 
 We appreciate your contributions. If you need help getting started, open an issue labeled `good first issue` or ask in the project's communication channels.
