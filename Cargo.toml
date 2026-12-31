@@ -1,5 +1,15 @@
 [workspace]
-members = ["crates/bin/app"]
+members = [
+    "crates/architecture-tests",
+    "crates/bin/app",
+    "crates/libs/common",
+    "crates/libs/data",
+    "crates/libs/driver",
+    "crates/libs/driver/simulator",
+    "crates/libs/driver/z21",
+    "crates/libs/layout",
+    "crates/libs/layout-editor",
+]
 resolver = "2"
 
 [workspace.package]

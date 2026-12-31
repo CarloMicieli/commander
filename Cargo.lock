@@ -5,3 +5,35 @@ version = 4
 [[package]]
 name = "app"
 version = "0.1.0"
+
+[[package]]
+name = "architecture-tests"
+version = "0.1.0"
+
+[[package]]
+name = "common"
+version = "0.1.0"
+
+[[package]]
+name = "data"
+version = "0.1.0"
+
+[[package]]
+name = "driver"
+version = "0.1.0"
+
+[[package]]
+name = "layout"
+version = "0.1.0"
+
+[[package]]
+name = "layout-editor"
+version = "0.1.0"
+
+[[package]]
+name = "simulator"
+version = "0.1.0"
+
+[[package]]
+name = "z21"
+version = "0.1.0"
