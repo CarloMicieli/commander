@@ -36,7 +36,10 @@ Different command station implementations must expose a common interface, allowi
 | Log output | tracing-subscriber / tracing-appender |
 | UI testing | egui_kittest |
 | Error handling | anyhow / thiserror |
+| Localization | Fluent |
 | Driver interfaces | Rust traits and asynchronous communication |
+
+The table is the target design. `Cargo.toml` is the authority on the dependencies that are approved and in use today.
 
 The application should remain compatible with the selected versions of the egui ecosystem, particularly egui, eframe and egui_kittest.
 
@@ -53,6 +56,8 @@ commander/
 ├── Cargo.lock
 │
 ├── assets/
+│   ├── fonts/
+│   ├── i18n/
 │   ├── icons/
 │   ├── rolling-stock/
 │   ├── track/
@@ -251,7 +256,9 @@ flowchart TD
     DATA --> COMMON
 
     SIM --> DRIVER
+    SIM --> COMMON
     Z21 --> DRIVER
+    Z21 --> COMMON
 ```
 
 Arrows indicate dependencies.
@@ -264,7 +271,7 @@ Important dependency rules:
 4. Common defines the domain model, application services and repository interfaces.
 5. Data implements the repository interfaces defined by Common.
 6. Driver contains shared interfaces and depends only on Common, not on concrete implementations.
-7. Simulator and Z21 implement the same driver interfaces.
+7. Simulator and Z21 implement the same driver interfaces. They depend only on Driver and Common.
 8. App is the only crate responsible for assembling concrete infrastructure implementations.
 
 This dependency structure follows dependency inversion: application logic depends on abstractions, while infrastructure provides their implementations.
@@ -280,11 +287,11 @@ Examples:
 - Set locomotive speed.
 - Change locomotive direction.
 - Activate decoder function.
-- Control turnout.
-- Control accessory.
-- Emergency stop.
+- Control an accessory, such as a turnout or a signal.
 
 The driver translates these commands into the appropriate command station protocol.
+
+The emergency stop and the stop of a single locomotive do not wait behind these commands. [Command Channel](command_channel.md) describes how they get priority.
 
 ### 5.1 Asynchronous communication
 
@@ -352,7 +359,7 @@ The database contains:
 - Locomotive configurations.
 - Decoder configurations.
 - Decoder function mappings.
-- Accessories.
+- Accessories, including turnouts and their hardware configuration.
 - Command station configurations.
 - Application preferences.
 
@@ -386,7 +393,7 @@ Layout documents must not duplicate the complete configuration of locomotives an
 
 Instead, they reference locally managed equipment through stable identifiers.
 
-For example, a layout can reference a locomotive stored in the SQLite roster.
+For example, a layout can reference a locomotive stored in the SQLite roster. For a turnout, the layout contains its position on the diagram, its connections and its identifier, while its name, address and feedback configuration are in SQLite.
 
 When importing a layout, unresolved references must be detected and reported.
 

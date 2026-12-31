@@ -6,9 +6,11 @@ The application sends normalized commands to a command station driver through a 
 flowchart TD
     UI["UI (egui)"] -->|submit| COMMON["common"]
     COMMON -->|commands| COMMANDS["Tokio mpsc, bounded"]
-    COMMON -->|emergency stop| STOPS["Tokio mpsc, stops only"]
+    COMMON -->|emergency stop| EMERGENCY["Tokio mpsc, emergency stops only"]
+    COMMON -->|stop of a locomotive| STOPS["Tokio mpsc, stops only"]
     COMMANDS --> DRIVER["DCC driver<br/>simulator or z21"]
-    STOPS -->|always first| DRIVER
+    EMERGENCY -->|always first| DRIVER
+    STOPS -->|before the commands| DRIVER
     DRIVER -->|events| EVENTS["Tokio mpsc"]
     EVENTS --> RECEIVER["common"]
     RECEIVER -->|latest state| STATE["Tokio watch"]
@@ -18,11 +20,12 @@ flowchart TD
 The design is an actor: **one task owns each command station connection**. It guarantees that:
 
 1. An emergency stop goes ahead of everything queued. It waits at most for the message being sent, which is capped at 100 ms.
-2. A command submitted before an emergency stop never runs after it.
-3. Submitting a command never blocks an `egui` frame.
-4. Only the latest pending speed of each locomotive is sent.
-5. A busy command queue does not delay the events of the command station.
-6. When the driver ends, for any reason, the application finds out.
+2. The stop of a single locomotive goes ahead of every queued command. It waits only for the message being sent and for other stops.
+3. A command submitted before an emergency stop never runs after it. A speed submitted before the stop of its locomotive never runs after that stop.
+4. Submitting a command never blocks an `egui` frame.
+5. Only the latest pending speed of each locomotive is sent.
+6. A busy command queue does not delay the events of the command station.
+7. When the driver ends, for any reason, the application finds out.
 
 [Section 7](#7-invariants) explains why each guarantee holds and what enforces it. [Section 8](#8-test-requirements) lists the tests that the implementation must have.
 
@@ -30,7 +33,7 @@ The types are divided between two crates, so that `common` depends on no other c
 
 | Crate | Contents |
 |---|---|
-| `common` | Addresses, speeds, commands, events and `CommandError` |
+| `common` | Addresses, speeds, commands, events, `AddressError` and `SpeedError` |
 | `driver` | `DriverError`, the handle, the `CommandStation` trait and the actor |
 | `simulator`, `z21` | One implementation of `CommandStation` each |
 | `app` | Creation of the driver, supervision and shutdown |
@@ -39,7 +42,7 @@ When a service of `common` has to submit commands, `common` defines the trait th
 
 ## 1. Commands and events
 
-`Speed` and `LocomotiveAddress` cannot hold an invalid value. See [Addresses](addresses.md) for the address range.
+`Speed`, `LocomotiveAddress` and `AccessoryAddress` cannot hold an invalid value. See [Addresses](addresses.md) for the address ranges.
 
 ```rust
 /// The DCC address of a locomotive decoder.
@@ -51,12 +54,36 @@ impl LocomotiveAddress {
 
     /// # Errors
     /// Returns an error when `value` is outside `1..=10_239`.
-    pub fn new(value: u16) -> Result<Self, CommandError> {
+    pub fn new(value: u16) -> Result<Self, AddressError> {
         match value {
             1..=Self::MAX => Ok(Self(value)),
-            _ => Err(CommandError::AddressOutOfRange(value)),
+            _ => Err(AddressError::OutOfRange(value)),
         }
     }
+}
+
+/// The DCC address of an accessory, such as a turnout or a signal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AccessoryAddress(u16);
+
+impl AccessoryAddress {
+    pub const MAX: u16 = 2_044;
+
+    /// # Errors
+    /// Returns an error when `value` is outside `1..=2_044`.
+    pub fn new(value: u16) -> Result<Self, AddressError> {
+        match value {
+            1..=Self::MAX => Ok(Self(value)),
+            _ => Err(AddressError::OutOfRange(value)),
+        }
+    }
+}
+
+/// One of the two outputs that an accessory address controls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AccessoryOutput {
+    First,
+    Second,
 }
 
 /// A normalized speed, from `0.0` (stopped) to `1.0` (full speed).
@@ -68,11 +95,11 @@ impl Speed {
 
     /// # Errors
     /// Returns an error when `value` is outside `0.0..=1.0` or is not a number.
-    pub fn new(value: f32) -> Result<Self, CommandError> {
+    pub fn new(value: f32) -> Result<Self, SpeedError> {
         if (0.0..=1.0).contains(&value) {
             Ok(Self(value))
         } else {
-            Err(CommandError::SpeedOutOfRange(value))
+            Err(SpeedError::OutOfRange(value))
         }
     }
 }
@@ -110,11 +137,19 @@ pub enum RailwayCommand {
         function: DecoderFunction,
         state: FunctionState,
     },
+    SetAccessory {
+        address: AccessoryAddress,
+        output: AccessoryOutput,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum DriverEvent {
-    // The events of sensors and turnouts are described in the Events document.
+    // The events of sensors are described in the Events document.
+    AccessoryReported {
+        address: AccessoryAddress,
+        output: AccessoryOutput,
+    },
     LocomotiveReported {
         address: LocomotiveAddress,
         speed: Speed,
@@ -126,6 +161,8 @@ pub enum DriverEvent {
 
 - `Drive` carries speed and direction together, because the Z21 sends both in one message. With separate commands, a driver would have to guess the missing half.
 - The emergency stop is not a `RailwayCommand`, so it cannot be put in the ordinary queue by mistake.
+- A `Drive` with `Speed::STOPPED` is the stop of a locomotive. `submit` recognizes it and gives it priority, so a caller cannot queue it by mistake either.
+- `SetAccessory` and `AccessoryReported` name an address and an output, because a driver knows neither turnouts nor signals. `common` translates them, as described in [Turnouts](turnouts.md#6-turnout-inversion).
 - `DecoderFunction` lists the functions that every supported command station can control. An invalid function number cannot be expressed.
 - See [Events](events.md) for how `common` turns driver events into application events.
 
@@ -134,12 +171,16 @@ pub enum DriverEvent {
 Each variant is a case that a caller handles differently. The errors carry data, and the UI chooses the localized message.
 
 ```rust
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum AddressError {
+    #[error("address {0} is out of range")]
+    OutOfRange(u16),
+}
+
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
-pub enum CommandError {
-    #[error("locomotive address {0} is out of range")]
-    AddressOutOfRange(u16),
+pub enum SpeedError {
     #[error("speed {0} is out of range")]
-    SpeedOutOfRange(f32),
+    OutOfRange(f32),
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -147,7 +188,7 @@ pub enum DriverError {
     /// The queue is full. The command was not accepted.
     #[error("the command queue is full")]
     Busy,
-    /// A newer speed or an emergency stop replaced the command.
+    /// A newer speed or a stop replaced the command.
     #[error("the command was superseded")]
     Superseded,
     /// The command station did not accept the message in time.
@@ -174,11 +215,37 @@ use tokio::sync::{mpsc, oneshot};
 
 type Reply = oneshot::Sender<Result<(), DriverError>>;
 
+/// The position of a request in the order of submission.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Sequence(u64);
+
+/// Numbers the requests of every handle.
+#[derive(Debug, Default)]
+struct SequenceCounter(AtomicU64);
+
+impl SequenceCounter {
+    fn next(&self) -> Sequence {
+        Sequence(self.0.fetch_add(1, Ordering::SeqCst))
+    }
+}
+
 struct CommandRequest {
     command: RailwayCommand,
-    /// The number of emergency stops requested before this command.
-    epoch: u64,
     reply: Reply,
+    sequence: Sequence,
+}
+
+struct EmergencyStopRequest {
+    reply: Reply,
+    sequence: Sequence,
+}
+
+struct StopRequest {
+    address: LocomotiveAddress,
+    /// Sent with the speed, so that the lights do not change ends.
+    direction: Direction,
+    reply: Reply,
+    sequence: Sequence,
 }
 
 /// The pending outcome of a command.
@@ -200,21 +267,30 @@ impl Ticket {
 #[derive(Debug, Clone)]
 pub struct CommandStationHandle {
     commands: mpsc::Sender<CommandRequest>,
-    epoch: Arc<AtomicU64>,
-    stops: mpsc::UnboundedSender<Reply>,
+    emergency_stops: mpsc::UnboundedSender<EmergencyStopRequest>,
+    sequences: Arc<SequenceCounter>,
+    stops: mpsc::UnboundedSender<StopRequest>,
 }
 
 impl CommandStationHandle {
-    /// Queues a command without waiting.
+    /// Submits a command without waiting.
+    ///
+    /// A `Drive` with `Speed::STOPPED` does not enter the queue: see [`Self::stop`].
     ///
     /// # Errors
     /// Returns an error when the queue is full or the driver is not running.
     pub fn submit(&self, command: RailwayCommand) -> Result<Ticket, DriverError> {
+        if let RailwayCommand::Drive { address, speed, direction } = &command
+            && *speed == Speed::STOPPED
+        {
+            return self.stop(*address, *direction);
+        }
+
         let (reply, outcome) = oneshot::channel();
-        let epoch = self.epoch.load(Ordering::SeqCst);
+        let sequence = self.sequences.next();
 
         self.commands
-            .try_send(CommandRequest { command, epoch, reply })
+            .try_send(CommandRequest { command, reply, sequence })
             .map_err(|error| match error {
                 mpsc::error::TrySendError::Full(_) => DriverError::Busy,
                 mpsc::error::TrySendError::Closed(_) => DriverError::Unavailable,
@@ -223,17 +299,31 @@ impl CommandStationHandle {
         Ok(Ticket(outcome))
     }
 
-    /// Stops all trains, ahead of every queued command.
+    /// Stops one locomotive, ahead of every queued command.
+    ///
+    /// # Errors
+    /// Returns an error when the driver is not running.
+    pub fn stop(&self, address: LocomotiveAddress, direction: Direction) -> Result<Ticket, DriverError> {
+        let (reply, outcome) = oneshot::channel();
+        let sequence = self.sequences.next();
+
+        self.stops
+            .send(StopRequest { address, direction, reply, sequence })
+            .map_err(|_| DriverError::Unavailable)?;
+
+        Ok(Ticket(outcome))
+    }
+
+    /// Stops all trains, ahead of everything queued.
     ///
     /// # Errors
     /// Returns an error when the driver is not running.
     pub fn emergency_stop(&self) -> Result<Ticket, DriverError> {
         let (reply, outcome) = oneshot::channel();
+        let sequence = self.sequences.next();
 
-        // Before sending: the commands submitted until now must not run after the stop.
-        self.epoch.fetch_add(1, Ordering::SeqCst);
-        self.stops
-            .send(reply)
+        self.emergency_stops
+            .send(EmergencyStopRequest { reply, sequence })
             .map_err(|_| DriverError::Unavailable)?;
 
         Ok(Ticket(outcome))
@@ -254,10 +344,11 @@ let ticket = command_station.submit(RailwayCommand::Drive {
 ticket.outcome().await?;
 ```
 
-- `submit` and `emergency_stop` are not `async`, so the UI can call them directly. Do not spawn a task for each command instead: tasks can run in any order, and "stop" could arrive before "half speed".
+- `submit`, `stop` and `emergency_stop` are not `async`, so the UI can call them directly. Do not spawn a task for each command instead: tasks can run in any order, and "stop" could arrive before "half speed".
 - Handle `Busy`. A control that ignores it shows a speed that the train does not have.
 - To replace a command that is still waiting, submit a newer one. Giving up on a `Ticket` does not cancel anything.
-- The channel of the stops is unbounded, so a stop is never refused because a queue is full.
+- The channels of the stops are unbounded, so a stop is never refused because a queue is full.
+- The emergency stops have a channel of their own, so they do not wait behind the stops of single locomotives.
 
 ## 4. The driver contract
 
@@ -298,7 +389,7 @@ pub trait CommandStation: Send + 'static {
 ## 5. The driver actor
 
 ```rust
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
 use tokio::time::{MissedTickBehavior, interval, timeout};
@@ -309,11 +400,15 @@ const SEND_TIMEOUT: Duration = Duration::from_millis(100);
 
 pub struct DriverActor<S> {
     commands: mpsc::Receiver<CommandRequest>,
-    epoch: Arc<AtomicU64>,
+    emergency_stops: mpsc::UnboundedReceiver<EmergencyStopRequest>,
     events: mpsc::UnboundedSender<DriverEvent>,
+    /// The latest emergency stop.
+    last_emergency_stop: Option<Sequence>,
+    /// The latest stop of each locomotive.
+    last_stops: HashMap<LocomotiveAddress, Sequence>,
     pending: VecDeque<CommandRequest>,
     station: S,
-    stops: mpsc::UnboundedReceiver<Reply>,
+    stops: mpsc::UnboundedReceiver<StopRequest>,
 }
 
 impl<S: CommandStation> DriverActor<S> {
@@ -327,17 +422,15 @@ impl<S: CommandStation> DriverActor<S> {
 
         loop {
             tokio::select! {
-                // Checks the branches from top to bottom, so a stop always comes first.
+                // Checks the branches from top to bottom, so the stops always come first.
                 biased;
 
-                stop = self.stops.recv() => match stop {
-                    Some(reply) => {
-                        let result = in_time(self.station.send_stop()).await;
-                        let _ = reply.send(result);
-                    }
+                stop = self.emergency_stops.recv() => match stop {
+                    Some(request) => self.send_emergency_stop(request).await,
                     // Every handle was dropped.
                     None => break,
                 },
+                Some(request) = self.stops.recv() => self.send_stop(request).await,
                 _ = keep_alive.tick() => in_time(self.station.keep_alive()).await?,
                 Some(request) = self.commands.recv(), if self.pending.len() < MAX_PENDING => {
                     self.enqueue(request);
@@ -357,20 +450,44 @@ impl<S: CommandStation> DriverActor<S> {
         in_time(self.station.send_stop()).await
     }
 
-    /// Adds a command, replacing the pending speed of the same locomotive.
+    /// Adds a command, keeping only the newest pending speed of each locomotive.
     fn enqueue(&mut self, request: CommandRequest) {
-        let replaced = self
+        let same_drive = self
             .pending
             .iter_mut()
             .find(|pending| is_same_drive(&pending.command, &request.command));
 
-        match replaced {
+        match same_drive {
             Some(pending) => {
-                let old = std::mem::replace(pending, request);
-                let _ = old.reply.send(Err(DriverError::Superseded));
+                let older = if pending.sequence < request.sequence {
+                    std::mem::replace(pending, request)
+                } else {
+                    request
+                };
+                let _ = older.reply.send(Err(DriverError::Superseded));
             }
             None => self.pending.push_back(request),
         }
+    }
+
+    /// Whether a stop was requested after the command.
+    fn is_outdated(&self, request: &CommandRequest) -> bool {
+        let last_stop = match &request.command {
+            RailwayCommand::Drive { address, .. } => self.last_stops.get(address).copied(),
+            RailwayCommand::SetFunction { .. } | RailwayCommand::SetAccessory { .. } => None,
+        };
+
+        last_stop
+            .max(self.last_emergency_stop)
+            .is_some_and(|stop| request.sequence < stop)
+    }
+
+    async fn send_emergency_stop(&mut self, request: EmergencyStopRequest) {
+        // Before sending: the older commands must not run even if the transmission fails.
+        self.last_emergency_stop = self.last_emergency_stop.max(Some(request.sequence));
+
+        let result = in_time(self.station.send_stop()).await;
+        let _ = request.reply.send(result);
     }
 
     async fn send_next(&mut self) {
@@ -378,11 +495,27 @@ impl<S: CommandStation> DriverActor<S> {
             return;
         };
 
-        let result = if request.epoch == self.epoch.load(Ordering::SeqCst) {
-            in_time(self.station.send(&request.command)).await
-        } else {
+        let result = if self.is_outdated(&request) {
             Err(DriverError::Superseded)
+        } else {
+            in_time(self.station.send(&request.command)).await
         };
+        let _ = request.reply.send(result);
+    }
+
+    async fn send_stop(&mut self, request: StopRequest) {
+        // Before sending, as for the emergency stop.
+        self.last_stops
+            .entry(request.address)
+            .and_modify(|last| *last = request.sequence.max(*last))
+            .or_insert(request.sequence);
+
+        let command = RailwayCommand::Drive {
+            address: request.address,
+            speed: Speed::STOPPED,
+            direction: request.direction,
+        };
+        let result = in_time(self.station.send(&command)).await;
         let _ = request.reply.send(result);
     }
 }
@@ -408,11 +541,12 @@ async fn in_time(
 
 The order of the branches is part of the design:
 
-1. **Stops** come first. The same branch notices that every handle was dropped, so closing does not wait for the queue either.
-2. **Keep-alive** messages are rare, and skipping them would lose the connection.
-3. **New commands** move to `pending`, where a newer speed can replace an older one.
-4. **Events** come before sending, so a long queue does not hide a sensor.
-5. **Sending** handles one command, then the loop starts again from the stops.
+1. **Emergency stops** come first. The same branch notices that every handle was dropped, so closing does not wait for the queue either.
+2. **Stops of single locomotives** come next, before any queued command.
+3. **Keep-alive** messages are rare, and skipping them would lose the connection.
+4. **New commands** move to `pending`, where a newer speed can replace an older one.
+5. **Events** come before sending, so a long queue does not hide a sensor.
+6. **Sending** handles one command, then the loop starts again from the emergency stops.
 
 ## 6. Creating and starting the driver
 
@@ -427,19 +561,22 @@ pub fn command_station<S: CommandStation>(
     station: S,
 ) -> (CommandStationHandle, DriverActor<S>, EventReceiver) {
     let (command_sender, commands) = mpsc::channel(COMMAND_CAPACITY);
+    let (emergency_stop_sender, emergency_stops) = mpsc::unbounded_channel();
     let (event_sender, events) = mpsc::unbounded_channel();
     let (stop_sender, stops) = mpsc::unbounded_channel();
-    let epoch = Arc::new(AtomicU64::new(0));
 
     let handle = CommandStationHandle {
         commands: command_sender,
-        epoch: Arc::clone(&epoch),
+        emergency_stops: emergency_stop_sender,
+        sequences: Arc::default(),
         stops: stop_sender,
     };
     let actor = DriverActor {
         commands,
-        epoch,
+        emergency_stops,
         events: event_sender,
+        last_emergency_stop: None,
+        last_stops: HashMap::new(),
         pending: VecDeque::new(),
         station,
         stops,
@@ -465,22 +602,24 @@ When the application closes, drop every handle and wait for `driver` before the 
 | Invariant | Why it holds | Enforced by |
 |---|---|---|
 | Addresses, speeds and function numbers are valid. | Private fields with a validating constructor, and an enum for the functions. | Types; tests for the limits |
-| A stop is never queued with the commands. | The stop is not a `RailwayCommand`, and has its own channel. | Types |
-| A stop is never refused because a queue is full. | The channel of the stops is unbounded. | Types |
-| A stop waits at most for one transmission. | The `biased` `select!` checks the stops first, the actor sends one message at a time, and `SEND_TIMEOUT` limits each one. | Tests |
-| A command submitted before a stop never runs after it. | Each command records the epoch, and each stop increases it before it is queued. The actor rejects a command with an older epoch just before sending it. | Tests |
-| Submitting never blocks. | `submit` and `emergency_stop` are not `async`, and neither waits for space in a queue. | Types; test with a full queue |
-| Only the latest pending speed of a locomotive is sent. | `enqueue` replaces the pending `Drive` with the same address. | Tests |
+| An emergency stop is never queued with the commands. | It is not a `RailwayCommand`, and has its own channel. | Types |
+| The stop of a locomotive is never queued with the commands. | `submit` sends a `Drive` with `Speed::STOPPED` to the channel of the stops. | Tests |
+| A stop is never refused because a queue is full. | The channels of the stops are unbounded. | Types |
+| An emergency stop waits at most for one transmission. | The `biased` `select!` checks the emergency stops first, the actor sends one message at a time, and `SEND_TIMEOUT` limits each one. | Tests |
+| The stop of a locomotive never waits for a queued command. | The `biased` `select!` checks the stops before the commands. | Tests |
+| A command submitted before a stop that applies to it never runs after it. | Commands and stops take a number from the same counter. The actor records the number of each stop, and rejects a command with a lower one just before sending it. | Tests |
+| Submitting never blocks. | `submit`, `stop` and `emergency_stop` are not `async`, and none waits for space in a queue. | Types; test with a full queue |
+| Only the latest pending speed of a locomotive is sent. | `enqueue` keeps only the newest `Drive` for each address. | Tests |
 | Only one task uses the connection. | The actor owns the `CommandStation`, and its operations take `&mut self`. | Types |
 | Events arrive while commands are pending. | The actor checks for events before it sends each command. | Tests |
 | Every `Ticket` gets an outcome. | The actor replies to each request. If it ends first, the reply is dropped and the outcome is `Unavailable`. | Tests |
 | The end of the driver is visible. | The actor owns the only sender of the events, so the channel closes when it ends or panics. | Types; test with a panic |
-| Closing leaves no train running. | When every handle is dropped, the actor discards the pending commands and sends a stop. | Tests |
+| Closing leaves no train running. | When every handle is dropped, the actor discards the pending commands and sends an emergency stop. | Tests |
 
 Some limits are deliberate:
 
-- **Order.** Commands are sent in the order in which they were submitted, with one exception: a newer `Drive` takes the place in the queue of the one it replaces, so it can overtake a function submitted between the two.
-- **A stop can fail.** If the connection is lost or the transmission times out, no software can stop the trains. The `Ticket` of the stop returns the error, and the UI must show it. The commands submitted before the stop are discarded anyway.
+- **Order.** Commands are sent in the order in which they were submitted, with one exception: a newer `Drive` takes the place in the queue of the one it replaces, so it can overtake a function submitted between the two. Stops overtake every command.
+- **A stop can fail.** If the connection is lost or the transmission times out, no software can stop the trains. The `Ticket` of the stop returns the error, and the UI must show it. The commands that the stop replaces are discarded anyway.
 - **Lost connections and panics.** The final stop is sent only when the application closes, because after a failure there may be no connection to send it on.
 
 ## 8. Test requirements
@@ -489,15 +628,17 @@ The tests use a fake `CommandStation` that records what it receives, and the pau
 
 | Test | Expected result |
 |---|---|
-| `it_should_send_a_stop_before_the_queued_commands` | With a full queue and a transmission in progress, the stop is the next message sent, within 100 ms. |
-| `it_should_reject_the_commands_submitted_before_a_stop` | They end with `Superseded` and are never sent. A command submitted after the stop is sent. |
+| `it_should_send_an_emergency_stop_before_everything_queued` | With a full queue, waiting stops and a transmission in progress, the emergency stop is the next message sent, within 100 ms. |
+| `it_should_send_the_stop_of_a_locomotive_before_the_queued_commands` | With a full queue, submitting a `Drive` with `Speed::STOPPED` is accepted, and it is the next message sent. |
+| `it_should_reject_the_older_speeds_of_a_stopped_locomotive` | They end with `Superseded` and are never sent. Its functions, its newer speeds and the other locomotives are not affected. |
+| `it_should_reject_the_commands_submitted_before_an_emergency_stop` | They end with `Superseded` and are never sent. A command submitted after the emergency stop is sent. |
 | `it_should_time_out_a_transmission_that_hangs` | The command ends with `Timeout`, and the driver continues with the next one. |
-| `it_should_refuse_a_command_when_the_queue_is_full` | `submit` returns `Busy` at once, and `emergency_stop` still works. |
+| `it_should_refuse_a_command_when_the_queue_is_full` | `submit` returns `Busy` at once, and `stop` and `emergency_stop` still work. |
 | `it_should_send_only_the_latest_speed_of_a_locomotive` | The older speeds end with `Superseded`. Other locomotives and functions are not affected. |
 | `it_should_deliver_events_while_commands_are_pending` | An event waits at most for the transmission in progress. |
 | `it_should_report_that_the_driver_panicked` | The event channel closes, and pending and new commands end with `Unavailable`. |
 | `it_should_report_that_the_connection_is_lost` | `run` returns the error and the event channel closes. |
-| `it_should_send_only_a_stop_when_closing` | With a full queue, dropping the handles discards every pending command and sends one stop. |
+| `it_should_send_only_a_stop_when_closing` | With a full queue, dropping the handles discards every pending command and sends one emergency stop. |
 | `it_should_reject_values_out_of_range` | The smallest and largest addresses and speeds are accepted. The first invalid values on each side, and a speed that is not a number, are rejected. |
 
 Each concrete driver must also have tests for the contract of [section 4](#4-the-driver-contract), against a fake transport: `next_event` is cancel safe, a silent connection is detected, and a stop is understood after an interrupted transmission.

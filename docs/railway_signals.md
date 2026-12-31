@@ -265,7 +265,7 @@ A suggested conceptual hierarchy is:
                |
                +-- Signal Heads
                |
-               +-- Current Aspect
+               +-- Current Aspect (runtime state)
                |
                +-- Physical Output Mapping
                       |
@@ -473,29 +473,34 @@ The following is a suggested starting point for the Rust domain model.
 
 The emphasis is on separating domain concepts and avoiding hardcoded assumptions about a particular signalling system.
 
-### 10.1 Identifiers
+### 10.1 Identifiers and names
 
-Use dedicated identifier types rather than passing strings throughout the application.
+Use dedicated types rather than passing strings throughout the application. Their fields are private, so that a value is created only through a constructor.
 
 ```rust
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct SignalId(pub String);
+pub struct SignalId(String);
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct SignalHeadId(pub String);
+pub struct SignalHeadId(String);
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct SignalTypeId(pub String);
+pub struct SignalTypeId(String);
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct AspectId(pub String);
+pub struct AspectId(String);
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct IndicationId(pub String);
+pub struct IndicationId(String);
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct SignallingSystemId(pub String);
+pub struct SignallingSystemId(String);
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AppearanceId(String);
 ```
+
+Names follow the same pattern, with one type for each concept: `SignalName`, `SignalHeadName`, `SignalTypeName`, `AspectName`, `AppearanceName`, `IndicationName` and `SignallingSystemName`. Their constructors reject a blank name. `Description` is shared with the [turnouts](turnouts.md#121-suggested-rust-data-model).
 
 ### 10.2 Appearance
 
@@ -532,9 +537,9 @@ A more flexible representation could therefore use:
 
 ```rust
 pub struct AppearanceDefinition {
-    pub id: String,
-    pub name: String,
-    pub description: Option<String>,
+    pub id: AppearanceId,
+    pub name: AppearanceName,
+    pub description: Option<Description>,
 }
 ```
 
@@ -547,14 +552,16 @@ A Signal Head represents an individual signalling unit.
 ```rust
 pub struct SignalHead {
     pub id: SignalHeadId,
-    pub name: String,
-    pub appearance: Option<Appearance>,
+    pub name: SignalHeadName,
+    pub position: HeadPosition,
 }
 ```
 
-The current appearance is optional because the signal head may not have been initialized or its physical state may be unknown.
+The position connects the head to its definition in the [Signal Type](#106-signal-type), and must be unique within the signal.
 
-In a production implementation, the appearance should probably reference an AppearanceDefinition rather than being limited to a Rust enum.
+The current appearance is not stored here, because it is runtime state. It follows from the aspect in `SignalState`: see [section 10.7](#107-signal).
+
+In a production implementation, an appearance should probably reference an AppearanceDefinition rather than being limited to a Rust enum.
 
 ### 10.4 Aspect
 
@@ -563,8 +570,8 @@ An Aspect represents a complete visual configuration of a signal.
 ```rust
 pub struct AspectDefinition {
     pub id: AspectId,
-    pub name: String,
-    pub description: Option<String>,
+    pub name: AspectName,
+    pub description: Option<Description>,
 
     pub appearances: Vec<HeadAppearance>,
 
@@ -572,12 +579,12 @@ pub struct AspectDefinition {
 }
 
 pub struct HeadAppearance {
-    pub head: SignalHeadId,
+    pub head: HeadPosition,
     pub appearance: Appearance,
 }
 ```
 
-This allows an aspect to describe the appearance of multiple signal heads.
+This allows an aspect to describe the appearance of multiple signal heads. It names the heads by position, because the same aspect applies to every signal of the type.
 
 For example:
 
@@ -600,8 +607,8 @@ An Indication represents the operational instruction communicated to the train d
 ```rust
 pub struct Indication {
     pub id: IndicationId,
-    pub name: String,
-    pub description: String,
+    pub name: IndicationName,
+    pub description: Description,
 }
 ```
 
@@ -628,7 +635,7 @@ A Signal Type defines the physical configuration of a signal.
 ```rust
 pub struct SignalType {
     pub id: SignalTypeId,
-    pub name: String,
+    pub name: SignalTypeName,
     pub head_definitions: Vec<SignalHeadDefinition>,
     pub aspects: Vec<AspectDefinition>,
 }
@@ -638,13 +645,14 @@ pub struct SignalHeadDefinition {
     pub supported_appearances: Vec<Appearance>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum HeadPosition {
     Upper,
     Middle,
     Lower,
     Left,
     Right,
-    Other(String),
+    Other(SignalHeadName),
 }
 ```
 
@@ -657,23 +665,30 @@ A Signal represents an individual logical signal installed on the layout.
 ```rust
 pub struct Signal {
     pub id: SignalId,
-    pub name: String,
+    pub name: SignalName,
 
     pub signal_type_id: SignalTypeId,
 
     pub role: Option<SignalRole>,
 
-    pub head_ids: Vec<SignalHeadId>,
+    pub heads: Vec<SignalHead>,
+}
 
-    pub current_aspect: Option<AspectId>,
+/// The runtime state of a signal. An aspect is `None` when it is unknown.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct SignalState {
+    /// The aspect that the hardware reports, when it supports feedback.
+    pub confirmed: Option<AspectId>,
+    /// The aspect last sent to the hardware.
+    pub commanded: Option<AspectId>,
+    /// The aspect that the signalling logic asks for.
+    pub desired: Option<AspectId>,
 }
 ```
 
-The signal references its Signal Type and its physical signal heads.
+The signal references its Signal Type and contains its physical signal heads.
 
-Its current aspect represents the aspect the application intends the signal to display.
-
-A separate runtime state should track what is actually displayed by the hardware.
+`SignalState` is separate from `Signal`, because it changes while the railway runs. It belongs to the [runtime state](events.md#2-keep-dynamic-state-separate-from-the-layout-model), and is not saved with the layout.
 
 ### 10.8 Signalling System
 
@@ -682,8 +697,8 @@ A Signalling System groups the definitions required to interpret signals.
 ```rust
 pub struct SignallingSystem {
     pub id: SignallingSystemId,
-    pub name: String,
-    pub description: Option<String>,
+    pub name: SignallingSystemName,
+    pub description: Option<Description>,
 
     pub signal_types: Vec<SignalType>,
     pub indications: Vec<Indication>,
@@ -843,10 +858,10 @@ These should be modelled as additional signalling components rather than forcing
 
 ### Hardware feedback
 
-The application should eventually distinguish between:
+`SignalState` distinguishes between:
 
 - Desired Aspect.
-- Commanded hardware state.
-- Confirmed displayed state.
+- Commanded aspect.
+- Confirmed aspect.
 
 This is particularly important when a decoder supports feedback or when a signal hardware failure needs to be detected.

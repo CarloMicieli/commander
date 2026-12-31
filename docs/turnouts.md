@@ -55,17 +55,16 @@ The following properties are recommended.
 | Name | Human-readable name. |
 | Description | Optional description of the turnout. |
 | System | Hardware connection associated with the turnout. |
-| Address | DCC accessory decoder address. |
-| State | Last commanded state. |
-| Feedback | Known physical state, if available. |
+| Address | DCC accessory address. |
 | Feedback Mode | Method used to determine the physical state. |
 | Inverted | Whether commands and feedback are inverted. |
-| Locked | Whether the turnout is prevented from changing position. |
 | Automation | Automatic command retry configuration. |
 | Closed Speed | Permitted speed through the turnout when closed. |
 | Thrown Speed | Permitted speed through the turnout when thrown. |
 
 Some properties are optional and depend on the capabilities of the hardware.
+
+The commanded state, the feedback state and the locks change while the railway runs. They are not properties of the turnout, but part of the [runtime state](events.md#2-keep-dynamic-state-separate-from-the-layout-model).
 
 ### 2.1 System and Address
 
@@ -98,7 +97,7 @@ Examples:
 - Station North Crossover
 - Main Line - Loop Entrance
 
-Names should be unique within the layout.
+Names should be unique.
 
 ---
 
@@ -333,7 +332,14 @@ When inversion is enabled:
 
 Feedback interpretation must also be considered so that the application consistently represents the logical turnout position rather than the electrical state of the hardware.
 
-Inversion should be implemented at the hardware abstraction boundary, not scattered throughout the application.
+Inversion should be implemented in one place, not scattered throughout the application.
+
+That place is `common`. Drivers know only accessory addresses and outputs, so `common` applies the polarity of the turnout when it builds a `SetAccessory` command and when it receives an `AccessoryReported` event:
+
+| Polarity | Closed | Thrown |
+|---|---|---|
+| Normal | Second output | First output |
+| Inverted | First output | Second output |
 
 ---
 
@@ -518,9 +524,9 @@ The table should make it easy to identify discrepancies between commanded and fe
 
 ## 11. Persistence
 
-Turnout configuration must be stored as part of the railway layout configuration.
+Turnout configuration is stored in the SQLite database, with the other accessories. A layout document contains only the placement of the turnout on the diagram and its `TurnoutId`, as described in [Technical Architecture and Design](technical_design.md#63-layout-and-roster-separation).
 
-This includes:
+The database stores:
 
 - Internal identifier.
 - Name and description.
@@ -532,7 +538,7 @@ This includes:
 - Retry configuration.
 - Speed settings.
 
-The current commanded and feedback states should be treated separately from persistent configuration.
+The commanded state, the feedback state and the locks are runtime state, and are not stored.
 
 In particular, the application should not assume that a turnout remains in the same physical position after restarting.
 
@@ -540,66 +546,89 @@ Unless actual feedback is available, its physical state should initially be cons
 
 ---
 
-# 12. Recommended Software Architecture
+## 12. Recommended Software Architecture
 
-For your Rust application, I would strongly recommend separating the turnout domain model from the DCC communication layer.
+The turnout domain model should be separate from the DCC communication layer.
 
 A useful architecture has four components:
 
 | Component | Responsibility |
 |---|---|
-| Turnout Model | Stores turnout configuration and state. |
+| Turnout Model | Defines the turnout configuration and the runtime state. |
 | Turnout Controller | Implements turnout operations and business rules. |
 | DCC Interface | Sends and receives hardware commands. |
 | Feedback Manager | Processes sensor and network feedback. |
 
 This separation will make it considerably easier to add new DCC systems and accessory decoders in the future.
 
-## 12.1 Suggested Rust Data Model
+### 12.1 Suggested Rust Data Model
 
 Here is a starting point for the domain model:
 
 ```rust
+use std::collections::HashSet;
+
 /// The internal identifier of a turnout, independent of its hardware address.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct TurnoutId(pub u64);
+pub struct TurnoutId(u64);
 
 /// The hardware connection that controls a turnout.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct SystemId(pub String);
+pub struct SystemId(String);
 
-/// The DCC accessory address of a turnout.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct TurnoutAddress(u16);
+/// The name that the user gives to a turnout. It is never blank.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct TurnoutName(String);
 
-impl TurnoutAddress {
-    pub const MAX: u16 = 2_044;
-
+impl TurnoutName {
     /// # Errors
-    /// Returns an error when `value` is outside `1..=2_044`.
-    pub fn new(value: u16) -> Result<Self, TurnoutError> {
+    /// Returns an error when `value` is blank.
+    pub fn new(value: &str) -> Result<Self, TurnoutError> {
+        match value.trim() {
+            "" => Err(TurnoutError::BlankName),
+            name => Ok(Self(name.to_owned())),
+        }
+    }
+}
+
+/// A free text written by the user.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Description(String);
+
+/// The highest speed allowed on the prototype, in km/h.
+///
+/// Not to be confused with `Speed`, the normalized speed of a locomotive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SpeedLimit(u16);
+
+impl SpeedLimit {
+    /// # Errors
+    /// Returns an error when `value` is zero.
+    pub fn from_km_per_hour(value: u16) -> Result<Self, TurnoutError> {
         match value {
-            1..=Self::MAX => Ok(Self(value)),
-            _ => Err(TurnoutError::AddressOutOfRange(value)),
+            0 => Err(TurnoutError::ZeroSpeedLimit),
+            _ => Ok(Self(value)),
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum TurnoutError {
-    #[error("turnout address {0} is out of range")]
-    AddressOutOfRange(u16),
+    #[error("the name of a turnout is blank")]
+    BlankName,
+    #[error("the speed limit of a turnout is zero")]
+    ZeroSpeedLimit,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TurnoutPosition {
-    Unknown,
     Closed,
     Thrown,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum TurnoutFeedback {
+    #[default]
     Unknown,
     Closed,
     Thrown,
@@ -610,45 +639,82 @@ pub enum TurnoutFeedback {
 pub enum FeedbackMode {
     Direct,
     OneSensor,
-    TwoSensor,
+    TwoSensors,
     Delayed,
     Monitoring,
 }
 
+/// How the positions of a turnout correspond to the outputs of its address.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Polarity {
+    #[default]
+    Normal,
+    Inverted,
+}
+
+impl Polarity {
+    /// The output that moves the turnout to `position`.
+    pub fn output_for(self, position: TurnoutPosition) -> AccessoryOutput {
+        match (self, position) {
+            (Self::Normal, TurnoutPosition::Closed) | (Self::Inverted, TurnoutPosition::Thrown) => {
+                AccessoryOutput::Second
+            }
+            (Self::Normal, TurnoutPosition::Thrown) | (Self::Inverted, TurnoutPosition::Closed) => {
+                AccessoryOutput::First
+            }
+        }
+    }
+}
+
+/// The configuration of a turnout.
 #[derive(Debug, Clone)]
 pub struct Turnout {
-    pub id: TurnoutId,
-    pub name: String,
-    pub description: Option<String>,
+    address: AccessoryAddress,
+    closed_speed: Option<SpeedLimit>,
+    description: Option<Description>,
+    feedback_mode: FeedbackMode,
+    id: TurnoutId,
+    name: TurnoutName,
+    polarity: Polarity,
+    system_id: SystemId,
+    thrown_speed: Option<SpeedLimit>,
+}
 
-    pub system_id: SystemId,
-    pub address: TurnoutAddress,
+/// The part of the application that holds a lock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LockOwner {
+    Automation(AutomationRuleId),
+    Dispatcher,
+    Operator,
+    Route(RouteId),
+    Signalling,
+}
 
-    pub commanded_state: TurnoutPosition,
-    pub feedback_state: TurnoutFeedback,
+/// The runtime state of a turnout.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct TurnoutState {
+    /// The last position requested, or `None` when it is unknown.
+    commanded: Option<TurnoutPosition>,
+    feedback: TurnoutFeedback,
+    locks: HashSet<LockOwner>,
+}
 
-    pub feedback_mode: FeedbackMode,
-
-    pub inverted: bool,
-
-    pub locked: bool,
-
-    pub closed_speed: Option<f32>,
-    pub thrown_speed: Option<f32>,
+impl TurnoutState {
+    pub fn is_locked(&self) -> bool {
+        !self.locks.is_empty()
+    }
 }
 ```
 
-See [Addresses](addresses.md) for the range of the accessory addresses.
+`AccessoryAddress` and `AccessoryOutput` are defined in [Command Channel](command_channel.md#1-commands-and-events). Turnouts and signals use the same type, because they share one range of [addresses](addresses.md). `RouteId` and `AutomationRuleId` are identifiers like `TurnoutId`.
 
 This is deliberately a starting point rather than a complete implementation.
 
-For example, locking should eventually support multiple owners rather than relying on a Boolean field.
-
-Similarly, retry settings and sensor assignments would be better represented by dedicated configuration structures.
+For example, retry settings and sensor assignments would be better represented by dedicated configuration structures.
 
 ---
 
-# 13. Important Design Considerations
+## 13. Important Design Considerations
 
 There are several aspects worth considering before implementing the turnout subsystem.
 
@@ -656,7 +722,7 @@ There are several aspects worth considering before implementing the turnout subs
 
 The application should always work with logical positions: Closed and Thrown.
 
-Hardware-specific electrical states should be translated by the DCC interface.
+`common` translates them to accessory outputs, as described in [section 6](#6-turnout-inversion). The driver translates the outputs to the protocol of the command station.
 
 This prevents individual decoder implementations from leaking into the rest of the application.
 

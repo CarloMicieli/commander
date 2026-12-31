@@ -37,14 +37,14 @@ We should avoid sending raw driver events directly to the layout view. Instead, 
 ```rust
 pub enum DriverEvent {
     SensorActivated {
-        sensor_id: SensorId,
+        address: SensorAddress,
     },
     SensorCleared {
-        sensor_id: SensorId,
+        address: SensorAddress,
     },
-    TurnoutPositionReported {
-        turnout_id: TurnoutId,
-        position: TurnoutPosition,
+    AccessoryReported {
+        address: AccessoryAddress,
+        output: AccessoryOutput,
     },
     LocomotiveReported {
         address: LocomotiveAddress,
@@ -53,9 +53,13 @@ pub enum DriverEvent {
     },
     EmergencyStopReported,
 }
+
+/// The number of a sensor input, as the command station counts them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SensorAddress(u16);
 ```
 
-`Speed`, `LocomotiveAddress` and `Direction` are defined in [Command Channel](command_channel.md#1-commands-and-events). There is no event for a lost connection: the driver ends, its event channel closes, and `common` reports the connection as lost.
+`Speed`, `Direction` and the addresses of locomotives and accessories are defined in [Command Channel](command_channel.md#1-commands-and-events). There is no event for a lost connection: the driver ends, its event channel closes, and `common` reports the connection as lost.
 
 **Application events** describe the resulting change in the railway domain:
 
@@ -67,12 +71,18 @@ pub enum RailwayEvent {
     },
     TurnoutStateChanged {
         turnout_id: TurnoutId,
-        position: TurnoutPosition,
+        state: TurnoutState,
+    },
+    SignalStateChanged {
+        signal_id: SignalId,
+        state: SignalState,
     },
     LocomotiveStateChanged {
         locomotive_id: LocomotiveId,
-        speed: Speed,
-        direction: Direction,
+        state: LocomotiveState,
+    },
+    EmergencyStopChanged {
+        emergency_stop: EmergencyStop,
     },
     CommandStationConnectionChanged {
         connection: ConnectionState,
@@ -80,7 +90,7 @@ pub enum RailwayEvent {
 }
 ```
 
-The application core translates driver-specific observations into application-level events. For example, a sensor activation can cause a track section to become occupied. A driver knows only the DCC address of a locomotive, so the core also finds the `LocomotiveId` of the roster that uses that address.
+The application core translates driver-specific observations into application-level events. For example, a sensor activation can cause a track section to become occupied. A driver knows only addresses, so the core also finds the `LocomotiveId`, `TurnoutId` or `SensorId` that uses the reported address.
 
 ## 2. Keep dynamic state separate from the layout model
 
@@ -96,8 +106,11 @@ use std::collections::HashMap;
 #[derive(Default, Clone)]
 pub struct LayoutRuntimeState {
     pub connection: ConnectionState,
+    pub emergency_stop: EmergencyStop,
+    pub locomotives: HashMap<LocomotiveId, LocomotiveState>,
     pub sections: HashMap<TrackSectionId, Occupancy>,
-    pub turnouts: HashMap<TurnoutId, TurnoutPosition>,
+    pub signals: HashMap<SignalId, SignalState>,
+    pub turnouts: HashMap<TurnoutId, TurnoutState>,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -107,6 +120,21 @@ pub enum ConnectionState {
     Connected,
 }
 
+/// While it is active, no command is sent until the user resumes operation.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum EmergencyStop {
+    Active,
+    #[default]
+    Inactive,
+}
+
+/// The last speed and direction reported for a locomotive.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LocomotiveState {
+    pub direction: Direction,
+    pub speed: Speed,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Occupancy {
     Unknown,
@@ -114,6 +142,8 @@ pub enum Occupancy {
     Occupied,
 }
 ```
+
+`TurnoutState` is defined in [Turnouts](turnouts.md#121-suggested-rust-data-model), and `SignalState` in [Railway Signalling](railway_signals.md#107-signal).
 
 This distinction is important:
 
@@ -238,7 +268,7 @@ Sensor sensor-12
     +---- belongs to ----> TrackSection section-4
 ```
 
-When `SensorActivated(sensor-12)` arrives, the core resolves that relationship and updates `section-4`.
+When `SensorActivated` arrives, the core finds `sensor-12` from the address, resolves that relationship and updates `section-4`.
 
 Eventually, you might have more sophisticated occupancy detection, where a section is considered occupied based on multiple sensors, block detectors, or locomotive tracking. That logic belongs in the core, not the view.
 

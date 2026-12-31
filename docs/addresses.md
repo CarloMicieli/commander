@@ -13,7 +13,9 @@ There are two address formats:
 | Address type | Range | Description |
 |---|---:|---|
 | Short address | 1–127 | Usually used for basic locomotive addressing |
-| Long address | 1–10239 | Extended addressing for more locomotives |
+| Long address | 128–10239 | Extended addressing for more locomotives |
+
+DCC also allows long addresses below 128, and a decoder with long address 3 is not the same as one with short address 3. Commander does not support them: it treats every address up to 127 as short.
 
 Address 0 is reserved for analogue operation in certain DCC contexts.
 
@@ -79,14 +81,14 @@ Therefore, the same physical DCC bus can control locomotives and accessories sim
 
 ## 5. Practical address management
 
-For a well-organised layout, I recommend maintaining separate logical address ranges, even though DCC does not require this.
+For a well-organised layout, separate logical address ranges are recommended, even though DCC does not require this.
 
 For example:
 
 | Address range | Application |
 |---|---|
-| 1–99 | Locomotives (short addresses) |
-| 100–999 | Locomotives (long addresses) |
+| 1–127 | Locomotives (short addresses) |
+| 128–999 | Locomotives (long addresses) |
 | 1–500 | Turnouts and other accessories |
 | 501–1000 | Signals |
 | 1001–2044 | Other stationary accessories |
