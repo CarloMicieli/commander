@@ -47,7 +47,19 @@
 
 ### Installation
 
-<!-- Add installation instructions here -->
+Download a Linux package (x86_64, glibc 2.39 or newer) from the [releases page](https://github.com/CarloMicieli/commander/releases), then install it:
+
+```bash
+# Debian, Ubuntu
+sudo apt install ./commander_*_amd64.deb
+
+# Fedora
+sudo dnf install ./commander-*.x86_64.rpm
+
+# Any distribution, without installing
+chmod +x commander-*-x86_64.AppImage
+./commander-*-x86_64.AppImage
+```
 
 ## 🗺️ Roadmap
 

@@ -2,8 +2,10 @@
 name = "app"
 
 authors      = { workspace = true }
+description  = { workspace = true }
 edition      = { workspace = true }
 license      = { workspace = true }
+repository   = { workspace = true }
 rust-version = { workspace = true }
 version      = { workspace = true }
 
@@ -13,3 +15,37 @@ path = "src/lib.rs"
 [[bin]]
 path = "src/main.rs"
 name = "commander"
+
+# The Linux packages: see docs/releasing.md.
+# Paths under target/release/ are resolved by the tools, the others from this folder.
+
+[package.metadata.deb]
+name                 = "commander"
+section              = "misc"
+license-file         = ["../../../LICENSE", "0"]
+extended-description = "Commander is a desktop application for controlling model railways through Digital Command Control (DCC): locomotives, accessories and layouts."
+assets = [
+    ["target/release/commander", "usr/bin/", "755"],
+    ["../../../packaging/linux/commander.desktop", "usr/share/applications/", "644"],
+    ["../../../assets/icons/commander-32.png", "usr/share/icons/hicolor/32x32/apps/commander.png", "644"],
+    ["../../../assets/icons/commander-48.png", "usr/share/icons/hicolor/48x48/apps/commander.png", "644"],
+    ["../../../assets/icons/commander-64.png", "usr/share/icons/hicolor/64x64/apps/commander.png", "644"],
+    ["../../../assets/icons/commander-128.png", "usr/share/icons/hicolor/128x128/apps/commander.png", "644"],
+    ["../../../assets/icons/commander-256.png", "usr/share/icons/hicolor/256x256/apps/commander.png", "644"],
+    ["../../../assets/icons/commander-512.png", "usr/share/icons/hicolor/512x512/apps/commander.png", "644"],
+]
+
+[package.metadata.generate-rpm]
+name       = "commander"
+require-sh = false
+assets = [
+    { source = "target/release/commander", dest = "/usr/bin/commander", mode = "755" },
+    { source = "../../../packaging/linux/commander.desktop", dest = "/usr/share/applications/commander.desktop", mode = "644" },
+    { source = "../../../assets/icons/commander-32.png", dest = "/usr/share/icons/hicolor/32x32/apps/commander.png", mode = "644" },
+    { source = "../../../assets/icons/commander-48.png", dest = "/usr/share/icons/hicolor/48x48/apps/commander.png", mode = "644" },
+    { source = "../../../assets/icons/commander-64.png", dest = "/usr/share/icons/hicolor/64x64/apps/commander.png", mode = "644" },
+    { source = "../../../assets/icons/commander-128.png", dest = "/usr/share/icons/hicolor/128x128/apps/commander.png", mode = "644" },
+    { source = "../../../assets/icons/commander-256.png", dest = "/usr/share/icons/hicolor/256x256/apps/commander.png", mode = "644" },
+    { source = "../../../assets/icons/commander-512.png", dest = "/usr/share/icons/hicolor/512x512/apps/commander.png", mode = "644" },
+    { source = "../../../LICENSE", dest = "/usr/share/licenses/commander/LICENSE", mode = "644" },
+]

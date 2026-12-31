@@ -31,6 +31,8 @@ commander/
 │   ├── track/
 │   ├── signals/
 │   └── accessories/
+├── packaging/linux/           # desktop entry of the Linux packages
+├── scripts/                   # release notes, AppImage and icons
 └── crates/
     ├── bin/app/               # startup and wiring; binary: commander
     ├── libs/common/           # domain types and rules; no I/O, egui or sqlx
@@ -72,7 +74,7 @@ Directories that do not exist yet are created when the first feature needs them.
 
 - Name every test `it_should_<behaviour>`.
 - Put `///` directly above the item it documents, never above a `use`. Document modules with `//!`.
-- The Rust version is repeated in `rust-toolchain.toml`, `Cargo.toml`, `.github/workflows/ci.yml` and `.github/workflows/updater.yml`. Change all of them together.
+- The Rust version is repeated in `rust-toolchain.toml`, `Cargo.toml`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` and `.github/workflows/updater.yml`. Change all of them together.
 
 # Definition of Done
 
@@ -85,3 +87,4 @@ Directories that do not exist yet are created when the first feature needs them.
 - Enable the message check once per clone: `git config core.hooksPath .githooks`.
 - The hook accepts only lowercase letters, spaces and hyphens in a scope: `feat(command-station): ...`.
 - Work on a topic branch from `main`, as described in `CONTRIBUTING.md`.
+- Never bump the version or push a tag outside a release: pushing a `vX.Y.Z` tag publishes one. See `docs/releasing.md`.
