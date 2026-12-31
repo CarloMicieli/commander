@@ -42,8 +42,15 @@ A few examples:
 - `fix: correct date parsing in exporter`
 - `docs: update contributing guide`
 
+Enable the hook that checks commit messages, once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
 ## Code Style & Tests
 
+- Read [AGENTS.md](AGENTS.md) for the architecture, the constraints and the checks that every change must pass.
 - Run `cargo fmt` for Rust code.
 - Add or update tests for new features or bug fixes.
 
