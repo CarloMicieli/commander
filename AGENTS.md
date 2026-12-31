@@ -14,9 +14,10 @@ cargo clippy --all-targets --all-features -- -D warnings        # lint; warnings
 cargo test --workspace                                          # all tests
 cargo test -p app it_should_sum_two_numbers                     # one test
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps      # documentation
+cargo deny check                                                # licenses, advisories, bans and sources (deny.toml)
 ```
 
-CI (`.github/workflows/ci.yml`) runs the format (`cargo fmt --all --check`), lint and test checks, but not the documentation build.
+CI (`.github/workflows/ci.yml`) runs the format (`cargo fmt --all --check`), lint, test and `cargo deny` checks, but not the documentation build.
 
 # Architecture
 
@@ -79,7 +80,7 @@ Directories that do not exist yet are created when the first feature needs them.
 # Definition of Done
 
 1. New behaviour has tests, and new UI text has both translations.
-2. Format, Clippy, all tests and the documentation build pass with no warnings.
+2. Format, Clippy, all tests and the documentation build pass with no warnings, and `cargo deny check` passes.
 
 # Commits
 

@@ -43,3 +43,14 @@ jobs:
 
       - name: 🦀 Run cargo tests
         run: cargo test --workspace --no-fail-fast
+
+  deny:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: 📂 Checkout
+        uses: actions/checkout@v7
+
+      - name: 🛡️ Run cargo deny
+        uses: EmbarkStudios/cargo-deny-action@v2
