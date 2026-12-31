@@ -43,7 +43,15 @@
 
 ### Prerequisites
 
-<!-- Add required dependencies and hardware here -->
+The DEB and RPM packages install the libraries they need. To use the AppImage or run from source on Linux, you need the OpenGL, X11, Wayland and xkbcommon libraries. Most desktop systems already have them; if not, install them:
+
+```bash
+# Debian, Ubuntu
+sudo apt install libegl1 libgl1 libwayland-client0 libwayland-egl1 libx11-6 libx11-xcb1 libxcursor1 libxi6 libxkbcommon0 libxkbcommon-x11-0
+
+# Fedora
+sudo dnf install libglvnd-egl libglvnd-glx libwayland-client libwayland-egl libX11 libX11-xcb libXcursor libXi libxkbcommon libxkbcommon-x11
+```
 
 ### Installation
 
@@ -60,6 +68,18 @@ sudo dnf install ./commander-*.x86_64.rpm
 chmod +x commander-*-x86_64.AppImage
 ./commander-*-x86_64.AppImage
 ```
+
+### How to run
+
+To run Commander from source, install [Rust](https://rustup.rs), Git and a C linker (`sudo apt install build-essential` on Debian and Ubuntu, `sudo dnf install gcc` on Fedora). Then clone the repository and start the application:
+
+```bash
+git clone https://github.com/CarloMicieli/commander.git
+cd commander
+cargo run -p app
+```
+
+`rustup` downloads the Rust version that the project needs on the first build.
 
 ## 🗺️ Roadmap
 
