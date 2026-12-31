@@ -2,7 +2,7 @@
 name = "data"
 
 authors      = { workspace = true }
-description  = { workspace = true }
+description  = "SQLite persistence and migrations"
 edition      = { workspace = true }
 license      = { workspace = true }
 repository   = { workspace = true }

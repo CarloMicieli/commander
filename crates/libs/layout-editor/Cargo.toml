@@ -2,7 +2,7 @@
 name = "layout-editor"
 
 authors      = { workspace = true }
-description  = { workspace = true }
+description  = "egui views for editing the model railway layout"
 edition      = { workspace = true }
 license      = { workspace = true }
 repository   = { workspace = true }

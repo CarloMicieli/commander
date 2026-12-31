@@ -2,7 +2,7 @@
 name = "architecture-tests"
 
 authors      = { workspace = true }
-description  = { workspace = true }
+description  = "Checks of the dependency rules between the crates"
 edition      = { workspace = true }
 license      = { workspace = true }
 repository   = { workspace = true }
