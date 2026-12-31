@@ -30,6 +30,8 @@ unic-langid       = { version = "0.9.6", features = ["macros"] }
 # Never called. Its default features load the Wayland libraries at run time and draw the title bar
 # where the desktop does not. `eframe` turns them on only together with `wgpu`.
 winit             = "0.30.13"
+# Already used by `accesskit`. Reads the theme of the Linux desktop, which `winit` does not report.
+zbus              = { version = "5.19.2", default-features = false, features = ["async-io", "blocking-api"] }
 
 # Tests
 claims            = "0.8.0"

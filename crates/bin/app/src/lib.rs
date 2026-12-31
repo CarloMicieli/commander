@@ -3,6 +3,8 @@
 pub mod about;
 pub mod localization;
 pub mod shell;
+#[cfg(target_os = "linux")]
+pub mod system_theme;
 pub mod theme;
 
 /// The name of the application. It is the same in every language.
