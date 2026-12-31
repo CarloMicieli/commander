@@ -1,6 +1,6 @@
 # Events 
 
-I would separate **driver events**, **railway state updates**, and **layout presentation updates**. The key is that the driver should report what happened in railway terms; it should not know how the layout diagram is drawn.
+We should separate **driver events**, **railway state updates**, and **layout presentation updates**. The key is that the driver should report what happened in railway terms; it should not know how the layout diagram is drawn.
 
 For example, when a train passes a sensor, the Z21 driver reports a sensor event. The application core updates its railway state, and the layout editor receives a notification to redraw the affected element.
 
@@ -30,7 +30,7 @@ This also allows the simulator and physical command station to update the same d
 
 ## 1. Define two levels of events
 
-I would not send raw driver events directly to the layout editor. Instead, use two event types.
+We should avoid sending raw driver events directly to the layout editor. Instead, use two event types.
 
 **Driver events** describe what the command station or simulator observed:
 
@@ -46,13 +46,16 @@ pub enum DriverEvent {
         turnout_id: TurnoutId,
         position: TurnoutPosition,
     },
-    LocomotiveSpeedReported {
-        locomotive_id: LocomotiveId,
-        speed: f32,
+    LocomotiveReported {
+        address: LocomotiveAddress,
+        speed: Speed,
+        direction: Direction,
     },
-    ConnectionLost,
+    EmergencyStopReported,
 }
 ```
+
+`Speed`, `LocomotiveAddress` and `Direction` are defined in [Command Channel](command_channel.md#1-commands-and-events). There is no event for a lost connection: the driver ends, its event channel closes, and `common` reports the connection as lost.
 
 **Application events** describe the resulting change in the railway domain:
 
@@ -68,31 +71,40 @@ pub enum RailwayEvent {
     },
     LocomotiveStateChanged {
         locomotive_id: LocomotiveId,
-        speed: f32,
+        speed: Speed,
+        direction: Direction,
     },
     CommandStationConnectionChanged {
-        connected: bool,
+        connection: ConnectionState,
     },
 }
 ```
 
-The application core translates driver-specific observations into application-level events. For example, a sensor activation can cause a track section to become occupied.
+The application core translates driver-specific observations into application-level events. For example, a sensor activation can cause a track section to become occupied. A driver knows only the DCC address of a locomotive, so the core also finds the `LocomotiveId` of the roster that uses that address.
 
 ## 2. Keep dynamic state separate from the layout model
 
-Your `layout` crate should describe the physical and logical layout: track sections, sensors, turnouts, signals, and their positions.
+The `layout` crate should describe the physical and logical layout: track sections, sensors, turnouts, signals, and their positions.
 
 It should not contain constantly changing runtime information such as whether a section is occupied.
 
-I would keep that in a separate runtime state model:
+We should keep that in a separate runtime state model:
 
 ```rust
 use std::collections::HashMap;
 
 #[derive(Default, Clone)]
 pub struct LayoutRuntimeState {
+    pub connection: ConnectionState,
     pub sections: HashMap<TrackSectionId, Occupancy>,
     pub turnouts: HashMap<TurnoutId, TurnoutPosition>,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum ConnectionState {
+    #[default]
+    Disconnected,
+    Connected,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,11 +121,11 @@ This distinction is important:
 - `LayoutRuntimeState`: what is happening on the railway right now.
 - `Layout editor`: how both are presented visually.
 
-You can save the layout without saving transient occupancy information.
+Saving the layout does not require saving transient occupancy information.
 
 ## 3. Publish state changes to the UI
 
-For the UI, I would initially use a Tokio `watch` channel containing the latest runtime state.
+For the UI, we should initially use a Tokio `watch` channel containing the latest runtime state.
 
 ```rust
 use std::sync::Arc;
@@ -144,20 +156,26 @@ pub struct LayoutEditor {
 }
 
 impl LayoutEditor {
-    pub fn update(&mut self, ctx: &egui::Context) {
-        if self.runtime_state.has_changed().unwrap_or(false) {
-            let _ = self.runtime_state.borrow_and_update();
-
-            // Request a redraw because the runtime state changed.
-            ctx.request_repaint();
-        }
-    }
-
     pub fn draw(&self, ui: &mut egui::Ui) {
-        let state = self.runtime_state.borrow();
+        // Clones the `Arc`, so that drawing does not block the publisher.
+        let state = Arc::clone(&self.runtime_state.borrow());
 
         // Draw the layout using the latest runtime state.
         // For example, change track-section colours based on occupancy.
+    }
+}
+```
+
+An idle `egui` application draws no frames, so the editor cannot notice a new state by itself. A background task started by `app` asks for a new frame whenever the state changes:
+
+```rust
+pub async fn repaint_on_change(
+    mut state: watch::Receiver<RuntimeState>,
+    ctx: egui::Context,
+) {
+    // Ends when the publisher is dropped.
+    while state.changed().await.is_ok() {
+        ctx.request_repaint();
     }
 }
 ```
@@ -166,13 +184,25 @@ The `watch` channel is particularly useful here because the UI generally needs t
 
 ## 4. How the updates travel
 
-This is the separation I would implement between the driver, core, runtime state, and editor:
+This is the separation we should implement between the driver, core, runtime state, and editor:
 
+```mermaid
+sequenceDiagram
+    participant Driver as Simulator / Z21
+    participant Common as common
+    participant State as watch channel
+    participant Task as Repaint task (app)
+    participant Editor as layout-editor
 
-
-
-
-
+    Driver->>Common: DriverEvent (mpsc)
+    Common->>Common: Translate into a RailwayEvent
+    Common->>Common: Update LayoutRuntimeState
+    Common->>State: Publish a new snapshot
+    State-->>Task: changed()
+    Task->>Editor: request_repaint()
+    Editor->>State: Read the latest snapshot
+    Editor->>Editor: Draw the layout
+```
 
 The important point is that **both drivers produce the same application-level result**. The editor doesn't need to know whether a sensor event came from real hardware or the simulator.
 
@@ -184,7 +214,7 @@ There are two different communication needs:
 |---|---|
 | Latest occupancy and turnout state | `watch` |
 | Notifications to multiple consumers | `broadcast` |
-| Commands sent to a driver | `mpsc` |
+| Commands sent to a driver, and events received from it | `mpsc` |
 | Request/response for a command | `oneshot` |
 
 For example, if the UI misses an intermediate occupancy update, the latest snapshot still tells it the correct current state.
@@ -212,14 +242,14 @@ When `SensorActivated(sensor-12)` arrives, the core resolves that relationship a
 
 Eventually, you might have more sophisticated occupancy detection, where a section is considered occupied based on multiple sensors, block detectors, or locomotive tracking. That logic belongs in the core, not the editor.
 
-### My recommended crate ownership
+### Crate ownership
 
 | Component | Responsibility |
 |---|---|
-| `driver` | Shared driver event types |
+| `common` | Identifiers and event types, translate events and maintain runtime state |
+| `driver` | Shared driver contract and channels |
 | `simulator` / `z21` | Generate driver events |
-| `core` | Translate events and maintain runtime state |
-| `layout` | Static layout model and IDs |
+| `layout` | Static layout model |
 | `layout-editor` | Render static layout plus runtime state |
 | `app` | Wire channels together and manage application lifecycle |
 
