@@ -106,12 +106,13 @@ Responsibilities:
 - Accessory control.
 - Command station management.
 - Railway runtime state.
-- Application events and commands.
+- Railway commands, driver events and application events.
+- Value types shared by the other crates, such as addresses, speeds and element identifiers.
 - Repository interfaces.
 
 Common defines abstractions for persistence and hardware communication without depending on their concrete implementations.
 
-It must not depend on egui, SQLx or specific command station implementations.
+It depends on no other crate of the workspace, and must not depend on egui or SQLx. When a service has to send commands, Common defines the interface that it needs and App connects it to the driver.
 
 ### 3.3 Layout
 
@@ -125,7 +126,6 @@ Responsibilities:
 - Turnouts and crossings.
 - Signals and sensors.
 - Layout validation.
-- Stable element identifiers.
 - Layout serialization and versioning.
 
 The layout crate is independent of the graphical interface and persistence implementation.
@@ -176,16 +176,13 @@ It must not contain application business logic or depend on the graphical interf
 
 ### 3.6 Driver
 
-Defines the shared interfaces and data structures used by command station implementations.
+Defines the shared interfaces used by command station implementations. The commands and events that they exchange are defined in Common.
 
 Responsibilities:
 
 - Command station traits.
-- Railway commands.
-- Driver events.
-- Connection state.
-- Common error types.
-- Shared locomotive and accessory command representations.
+- Command channel: the handle that sends commands and the actor that owns the connection. See [Command Channel](command_channel.md).
+- Driver error types.
 
 Concrete drivers implement these interfaces.
 
@@ -244,11 +241,12 @@ flowchart TD
     APP --> COMMON
     APP --> EDITOR
     APP --> DATA
+    APP --> DRIVER
     APP --> SIM
     APP --> Z21
 
-    COMMON --> LAYOUT
-    COMMON --> DRIVER
+    LAYOUT --> COMMON
+    DRIVER --> COMMON
 
     EDITOR --> LAYOUT
 
@@ -263,13 +261,14 @@ Arrows indicate dependencies.
 
 Important dependency rules:
 
-1. Layout must remain independent of UI and infrastructure.
-2. Layout Editor depends on Layout, not on concrete drivers.
-3. Common defines application services and repository interfaces.
-4. Data implements the repository interfaces defined by Common.
-5. Driver contains shared interfaces, not concrete implementations.
-6. Simulator and Z21 implement the same driver interfaces.
-7. App is the only crate responsible for assembling concrete infrastructure implementations.
+1. Common depends on no other crate of the workspace.
+2. Layout must remain independent of UI and infrastructure.
+3. Layout Editor depends on Layout, not on concrete drivers.
+4. Common defines application services and repository interfaces.
+5. Data implements the repository interfaces defined by Common.
+6. Driver contains shared interfaces and depends only on Common, not on concrete implementations.
+7. Simulator and Z21 implement the same driver interfaces.
+8. App is the only crate responsible for assembling concrete infrastructure implementations.
 
 This dependency structure follows dependency inversion: application logic depends on abstractions, while infrastructure provides their implementations.
 
@@ -583,8 +582,8 @@ Important rules include:
 
 - Layout cannot depend on egui or infrastructure.
 - Layout Editor cannot depend on concrete drivers.
-- COMMON cannot depend on SQLx or concrete drivers.
-- Driver cannot depend on application or UI.
+- Common cannot depend on SQLx or on any other crate of the workspace.
+- Driver can depend only on Common, and never on the UI.
 - Simulator and Z21 must implement the shared driver contract.
 - Data must implement the repository interfaces defined by Common.
 - The workspace dependency graph must remain acyclic.
