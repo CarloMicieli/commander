@@ -67,7 +67,7 @@ The release is created only after every package is built and checked, so a faile
 
 All of them use `packaging/linux/commander.desktop` and the icons in `assets/icons/`. The icons come from `docs/images/commander.jpg`: `scripts/build-icons.sh` creates them again when the image changes.
 
-- They are built on Ubuntu 24.04, so they need glibc 2.39 or newer.
+- They are built on Ubuntu 26.04, so they need glibc 2.43 or newer.
 - They are not signed. `SHA256SUMS` on the release page has their checksums.
 - Library dependencies are detected from the binary. `egui` loads its graphics libraries (OpenGL, X11, Wayland, xkbcommon) while running, so they are not detected: list them in `depends` (DEB) and `requires` (RPM) when `egui` is added.
 - The workflow runs the packaged application, which exits immediately today. Update those checks when it opens a window.
