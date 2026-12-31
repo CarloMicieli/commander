@@ -25,6 +25,9 @@ thiserror   = { workspace = true }
 unic-langid = { workspace = true }
 winit       = { workspace = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { workspace = true }
+
 [dev-dependencies]
 claims            = { workspace = true }
 egui_kittest      = { workspace = true }

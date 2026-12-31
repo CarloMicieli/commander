@@ -5,6 +5,8 @@ use app::APP_NAME;
 use app::about::AppInfo;
 use app::localization::{Locale, Localization};
 use app::shell::CommanderApp;
+#[cfg(target_os = "linux")]
+use app::system_theme;
 use app::theme;
 use eframe::egui::ViewportBuilder;
 
@@ -33,6 +35,8 @@ fn main() -> anyhow::Result<()> {
         options,
         Box::new(|creation| {
             theme::install(&creation.egui_ctx);
+            #[cfg(target_os = "linux")]
+            system_theme::follow(&creation.egui_ctx);
             Ok(Box::new(CommanderApp::new(localization, AppInfo::current())))
         }),
     )

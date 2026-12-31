@@ -1,7 +1,7 @@
 //! The About dialog.
 
 use crate::localization::Localization;
-use crate::theme;
+use crate::theme::{self, Palette};
 use eframe::egui::{Context, Frame, Grid, Id, Modal, RichText, Ui};
 
 const WIDTH: f32 = 460.0;
@@ -55,8 +55,9 @@ pub fn about_dialog(ctx: &Context, localization: &Localization, info: &AppInfo) 
 }
 
 fn details(ui: &mut Ui, localization: &Localization, info: &AppInfo) {
+    let palette = Palette::of(ui.ctx().theme());
     let name = |ui: &mut Ui, key: &str| {
-        ui.label(RichText::new(localization.text(key)).color(theme::TEXT_MUTED));
+        ui.label(RichText::new(localization.text(key)).color(palette.text_muted));
     };
     // The rows hold text, not controls: they do not need the height of a button.
     ui.spacing_mut().interact_size.y = 0.0;

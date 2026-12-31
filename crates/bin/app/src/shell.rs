@@ -3,7 +3,7 @@
 use crate::APP_NAME;
 use crate::about::{AppInfo, about_dialog};
 use crate::localization::Localization;
-use crate::theme;
+use crate::theme::{self, Palette};
 use eframe::egui::{
     Align, Atom, AtomKind, AtomPaintArgs, Button, CentralPanel, Frame, IntoSizedResult, Key, KeyboardShortcut, Layout,
     Margin, Modifiers, Panel, RichText, Role, SizedAtomKind, Stroke, Ui, Vec2, ViewportCommand, WidgetInfo,
@@ -44,7 +44,7 @@ impl CommanderApp {
     fn show(&mut self, ui: &mut Ui) {
         let from_menu = top_bar(ui, &self.localization);
         CentralPanel::default()
-            .frame(Frame::new().fill(theme::DESK))
+            .frame(Frame::new().fill(Palette::of(ui.ctx().theme()).desk))
             .show(ui, |_| {});
 
         if self.about_open && about_dialog(ui.ctx(), &self.localization, &self.info) {
@@ -75,7 +75,7 @@ impl eframe::App for CommanderApp {
 
 fn top_bar(ui: &mut Ui, localization: &Localization) -> Option<ShellAction> {
     let frame = Frame::new()
-        .fill(theme::SURFACE)
+        .fill(Palette::of(ui.ctx().theme()).surface)
         .inner_margin(Margin::symmetric(theme::PADDING, 0));
     Panel::top("top-bar")
         .exact_size(theme::TOP_BAR_HEIGHT)
@@ -141,16 +141,21 @@ mod tests {
     use super::*;
     use crate::localization::Locale;
     use claims::assert_ok;
-    use eframe::egui::Event;
+    use eframe::egui::{Event, Theme};
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable as _;
     use rstest::rstest;
 
     fn window(locale: Locale) -> Harness<'static, CommanderApp> {
+        window_with_theme(locale, Theme::Light)
+    }
+
+    fn window_with_theme(locale: Locale, theme: Theme) -> Harness<'static, CommanderApp> {
         let app = CommanderApp::new(assert_ok!(Localization::new(locale)), AppInfo::current());
         let mut harness = Harness::builder()
             .with_context_setup(theme::install)
             .with_size([1024.0, 600.0])
+            .with_theme(theme)
             .build_ui_state(|ui, app: &mut CommanderApp| app.show(ui), app);
         harness.run();
         harness
@@ -181,8 +186,13 @@ mod tests {
     #[rstest]
     #[case(Locale::EnUs, "About Commander", "Quit")]
     #[case(Locale::ItIt, "Informazioni su Commander", "Esci")]
-    fn it_should_open_the_menu_from_its_button(#[case] locale: Locale, #[case] about: &str, #[case] quit: &str) {
-        let mut harness = window(locale);
+    fn it_should_open_the_menu_from_its_button(
+        #[case] locale: Locale,
+        #[case] about: &str,
+        #[case] quit: &str,
+        #[values(Theme::Dark, Theme::Light)] theme: Theme,
+    ) {
+        let mut harness = window_with_theme(locale, theme);
         assert!(harness.query_by_label(about).is_none());
 
         open_menu(&mut harness);
@@ -198,8 +208,9 @@ mod tests {
         #[case] locale: Locale,
         #[case] about: &str,
         #[case] labels: [&str; 4],
+        #[values(Theme::Dark, Theme::Light)] theme: Theme,
     ) {
-        let mut harness = window(locale);
+        let mut harness = window_with_theme(locale, theme);
 
         open_about(&mut harness, about);
 
