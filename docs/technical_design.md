@@ -97,13 +97,15 @@ The application crate is responsible for dependency injection and assembling the
 
 ### 3.2 Common
 
-Contains application-level business logic and railway domain services.
+Contains the railway domain model, including the model of the layout, and the application-level business logic.
 
 Responsibilities:
 
 - Rolling stock management.
 - Locomotive control.
 - Accessory control.
+- Layout model: metadata, track elements, geometry and connections, turnouts and crossings, signals and sensors.
+- Layout validation.
 - Command station management.
 - Railway runtime state.
 - Railway commands, driver events and application events.
@@ -116,21 +118,18 @@ It depends on no other crate of the workspace, and must not depend on egui or SQ
 
 ### 3.3 Layout
 
-Contains the railway layout domain model.
+Provides the egui views that display the railway layout.
 
 Responsibilities:
 
-- Layout metadata.
-- Track elements and geometry.
-- Track connections.
-- Turnouts and crossings.
-- Signals and sensors.
-- Layout validation.
-- Layout serialization and versioning.
+- Layout canvas rendering.
+- Zooming and panning.
+- Asset and symbol rendering.
+- Presentation of the runtime state, such as track occupancy and turnout positions.
 
-The layout crate is independent of the graphical interface and persistence implementation.
+The views read the layout model and the runtime state defined in Common, and change neither of them.
 
-It must not depend on egui, SQLite or command station drivers.
+The crate depends only on Common and egui. It must not depend on SQLite or command station drivers.
 
 ### 3.4 Layout Editor
 
@@ -138,8 +137,6 @@ Provides the graphical layout editing functionality using egui.
 
 Responsibilities:
 
-- Layout canvas rendering.
-- Zooming and panning.
 - Grid and snapping.
 - Selection and multi-selection.
 - Track placement and editing.
@@ -147,9 +144,8 @@ Responsibilities:
 - Connection editing.
 - Undo and redo.
 - Keyboard shortcuts.
-- Asset and symbol rendering.
 
-The editor operates on the layout domain model through explicit editing commands.
+The editor builds on the views of the Layout crate. It operates on the layout model of Common through explicit editing commands.
 
 It must not contain hardware communication or database implementation details.
 
@@ -168,7 +164,7 @@ Responsibilities:
 - Decoder configuration persistence.
 - Command station configuration persistence.
 - Layout document loading and saving.
-- JSON serialization and deserialization.
+- JSON serialization, deserialization and versioning of layout documents.
 
 The data crate implements repository interfaces defined by common.
 
@@ -228,9 +224,9 @@ Conceptual dependency diagram:
 flowchart TD
     APP["app<br/>egui / eframe"]
 
-    COMMON["common<br/>Application logic"]
+    COMMON["common<br/>Domain model and application logic"]
     EDITOR["layout-editor<br/>Layout editing UI"]
-    LAYOUT["layout<br/>Layout domain model"]
+    LAYOUT["layout<br/>Layout views"]
 
     DATA["data<br/>SQLite / JSON"]
     DRIVER["driver<br/>Shared interfaces"]
@@ -239,6 +235,7 @@ flowchart TD
     Z21["z21<br/>ROCO Z21 driver"]
 
     APP --> COMMON
+    APP --> LAYOUT
     APP --> EDITOR
     APP --> DATA
     APP --> DRIVER
@@ -249,9 +246,9 @@ flowchart TD
     DRIVER --> COMMON
 
     EDITOR --> LAYOUT
+    EDITOR --> COMMON
 
     DATA --> COMMON
-    DATA --> LAYOUT
 
     SIM --> DRIVER
     Z21 --> DRIVER
@@ -262,9 +259,9 @@ Arrows indicate dependencies.
 Important dependency rules:
 
 1. Common depends on no other crate of the workspace.
-2. Layout must remain independent of UI and infrastructure.
-3. Layout Editor depends on Layout, not on concrete drivers.
-4. Common defines application services and repository interfaces.
+2. Layout contains only views. It depends on Common, not on infrastructure.
+3. Layout Editor depends on Layout and Common, not on concrete drivers.
+4. Common defines the domain model, application services and repository interfaces.
 5. Data implements the repository interfaces defined by Common.
 6. Driver contains shared interfaces and depends only on Common, not on concrete implementations.
 7. Simulator and Z21 implement the same driver interfaces.
@@ -419,7 +416,7 @@ This allows layouts to be shared together with their custom graphical assets.
 
 ## 7. Layout Editor and Asset Management
 
-The layout editor is an independent crate built on top of the layout domain model.
+The layout editor is an independent crate built on top of the layout model of Common and the views of the Layout crate.
 
 The editor should use a command-based editing architecture.
 
@@ -467,7 +464,7 @@ Generic application icons can use an established icon library.
 
 Railway-specific symbols should use a consistent coordinate system and support rotation, scaling and grid alignment.
 
-SVG rendering is handled by the editor or a future dedicated asset catalogue crate.
+SVG rendering is handled by the Layout crate or a future dedicated asset catalogue crate.
 
 The layout domain model must not depend on SVG files or rendering implementations.
 
@@ -580,9 +577,8 @@ A dedicated architecture-tests crate enforces architectural boundaries.
 
 Important rules include:
 
-- Layout cannot depend on egui or infrastructure.
-- Layout Editor cannot depend on concrete drivers.
-- Common cannot depend on SQLx or on any other crate of the workspace.
+- Layout and Layout Editor cannot depend on infrastructure or concrete drivers.
+- Common cannot depend on egui, SQLx or on any other crate of the workspace.
 - Driver can depend only on Common, and never on the UI.
 - Simulator and Z21 must implement the shared driver contract.
 - Data must implement the repository interfaces defined by Common.
@@ -622,7 +618,7 @@ The implementation should proceed incrementally.
 
 ### Phase 4 – Layout
 
-- Implement the layout domain model.
+- Implement the layout model in Common.
 - Define track geometry and connections.
 - Implement layout validation.
 - Implement JSON versioning.

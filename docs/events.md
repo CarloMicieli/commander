@@ -2,7 +2,7 @@
 
 We should separate **driver events**, **railway state updates**, and **layout presentation updates**. The key is that the driver should report what happened in railway terms; it should not know how the layout diagram is drawn.
 
-For example, when a train passes a sensor, the Z21 driver reports a sensor event. The application core updates its railway state, and the layout editor receives a notification to redraw the affected element.
+For example, when a train passes a sensor, the Z21 driver reports a sensor event. The application core updates its railway state, and the layout view receives a notification to redraw the affected element.
 
 The flow would be:
 
@@ -30,7 +30,7 @@ This also allows the simulator and physical command station to update the same d
 
 ## 1. Define two levels of events
 
-We should avoid sending raw driver events directly to the layout editor. Instead, use two event types.
+We should avoid sending raw driver events directly to the layout view. Instead, use two event types.
 
 **Driver events** describe what the command station or simulator observed:
 
@@ -84,7 +84,7 @@ The application core translates driver-specific observations into application-le
 
 ## 2. Keep dynamic state separate from the layout model
 
-The `layout` crate should describe the physical and logical layout: track sections, sensors, turnouts, signals, and their positions.
+The layout model in `common` should describe the physical and logical layout: track sections, sensors, turnouts, signals, and their positions.
 
 It should not contain constantly changing runtime information such as whether a section is occupied.
 
@@ -119,7 +119,7 @@ This distinction is important:
 
 - `Layout`: where the track and equipment are.
 - `LayoutRuntimeState`: what is happening on the railway right now.
-- `Layout editor`: how both are presented visually.
+- `LayoutView`: how both are presented visually.
 
 Saving the layout does not require saving transient occupancy information.
 
@@ -151,11 +151,11 @@ fn publish_state(
 The UI receives the latest state:
 
 ```rust
-pub struct LayoutEditor {
+pub struct LayoutView {
     runtime_state: watch::Receiver<RuntimeState>,
 }
 
-impl LayoutEditor {
+impl LayoutView {
     pub fn draw(&self, ui: &mut egui::Ui) {
         // Clones the `Arc`, so that drawing does not block the publisher.
         let state = Arc::clone(&self.runtime_state.borrow());
@@ -166,7 +166,7 @@ impl LayoutEditor {
 }
 ```
 
-An idle `egui` application draws no frames, so the editor cannot notice a new state by itself. A background task started by `app` asks for a new frame whenever the state changes:
+An idle `egui` application draws no frames, so the view cannot notice a new state by itself. A background task started by `app` asks for a new frame whenever the state changes:
 
 ```rust
 pub async fn repaint_on_change(
@@ -184,7 +184,7 @@ The `watch` channel is particularly useful here because the UI generally needs t
 
 ## 4. How the updates travel
 
-This is the separation we should implement between the driver, core, runtime state, and editor:
+This is the separation we should implement between the driver, core, runtime state, and view:
 
 ```mermaid
 sequenceDiagram
@@ -192,19 +192,19 @@ sequenceDiagram
     participant Common as common
     participant State as watch channel
     participant Task as Repaint task (app)
-    participant Editor as layout-editor
+    participant View as layout
 
     Driver->>Common: DriverEvent (mpsc)
     Common->>Common: Translate into a RailwayEvent
     Common->>Common: Update LayoutRuntimeState
     Common->>State: Publish a new snapshot
     State-->>Task: changed()
-    Task->>Editor: request_repaint()
-    Editor->>State: Read the latest snapshot
-    Editor->>Editor: Draw the layout
+    Task->>View: request_repaint()
+    View->>State: Read the latest snapshot
+    View->>View: Draw the layout
 ```
 
-The important point is that **both drivers produce the same application-level result**. The editor doesn't need to know whether a sensor event came from real hardware or the simulator.
+The important point is that **both drivers produce the same application-level result**. The view doesn't need to know whether a sensor event came from real hardware or the simulator.
 
 ## 5. What about events that should not be lost?
 
@@ -240,17 +240,17 @@ Sensor sensor-12
 
 When `SensorActivated(sensor-12)` arrives, the core resolves that relationship and updates `section-4`.
 
-Eventually, you might have more sophisticated occupancy detection, where a section is considered occupied based on multiple sensors, block detectors, or locomotive tracking. That logic belongs in the core, not the editor.
+Eventually, you might have more sophisticated occupancy detection, where a section is considered occupied based on multiple sensors, block detectors, or locomotive tracking. That logic belongs in the core, not the view.
 
 ### Crate ownership
 
 | Component | Responsibility |
 |---|---|
-| `common` | Identifiers and event types, translate events and maintain runtime state |
+| `common` | Static layout model, identifiers and event types, translate events and maintain runtime state |
 | `driver` | Shared driver contract and channels |
 | `simulator` / `z21` | Generate driver events |
-| `layout` | Static layout model |
-| `layout-editor` | Render static layout plus runtime state |
+| `layout` | Render static layout plus runtime state |
+| `layout-editor` | Edit the static layout |
 | `app` | Wire channels together and manage application lifecycle |
 
-**One final recommendation:** keep the layout editor as a read-only consumer of runtime state. It should issue editing commands to modify the layout, but it should not independently decide whether a track section is occupied. This avoids mixing layout editing, railway control, and presentation logic.
+**One final recommendation:** keep the layout view and the layout editor as read-only consumers of runtime state. The editor should issue editing commands to modify the layout, but neither should independently decide whether a track section is occupied. This avoids mixing layout editing, railway control, and presentation logic.
