@@ -1,0 +1,10 @@
+[package]
+name = "z21"
+
+authors      = { workspace = true }
+description  = { workspace = true }
+edition      = { workspace = true }
+license      = { workspace = true }
+repository   = { workspace = true }
+rust-version = { workspace = true }
+version      = { workspace = true }
