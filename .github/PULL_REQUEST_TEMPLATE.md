@@ -39,6 +39,7 @@ If applicable, add screenshots to help reviewers.
   - [ ] I ran `cargo fmt`
   - [ ] I ran `cargo clippy -- -D warnings`
   - [ ] I ran `cargo test`
+  - [ ] I ran `cargo deny check`
 - Localization
   - [ ] UI text uses localized messages (no hardcoded strings)
 - Repository hygiene
