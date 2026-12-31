@@ -20,7 +20,7 @@
 # =========================
 # SQLx
 # =========================
-.sqlx/
+# Keep .sqlx/ in git: CI compiles the checked queries from it, without a database.
 
 # Local databases
 *.db
@@ -52,6 +52,9 @@
 *.swp
 *.swo
 *~
+
+# Claude Code (personal settings)
+.claude/settings.local.json
 
 # =========================
 # OS-generated files
