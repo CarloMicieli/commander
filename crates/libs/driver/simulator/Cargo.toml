@@ -1,0 +1,10 @@
+[package]
+name = "simulator"
+
+authors      = { workspace = true }
+description  = "Simulated command station driver"
+edition      = { workspace = true }
+license      = { workspace = true }
+repository   = { workspace = true }
+rust-version = { workspace = true }
+version      = { workspace = true }

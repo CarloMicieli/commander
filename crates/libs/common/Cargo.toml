@@ -1,0 +1,10 @@
+[package]
+name = "common"
+
+authors      = { workspace = true }
+description  = "Domain types and rules of Commander"
+edition      = { workspace = true }
+license      = { workspace = true }
+repository   = { workspace = true }
+rust-version = { workspace = true }
+version      = { workspace = true }
