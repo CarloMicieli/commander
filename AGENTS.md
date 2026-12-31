@@ -25,6 +25,7 @@ commander/
 ├── Cargo.toml
 ├── Cargo.lock
 ├── assets/
+│   ├── i18n/                  # Fluent translations, one folder per locale
 │   ├── icons/
 │   ├── rolling-stock/
 │   ├── track/
@@ -32,7 +33,7 @@ commander/
 │   └── accessories/
 └── crates/
     ├── bin/app/               # startup and wiring; binary: commander
-    ├── libs/core/             # domain types and rules; no I/O, egui or sqlx
+    ├── libs/common/           # domain types and rules; no I/O, egui or sqlx
     ├── libs/layout/           # egui views of the layout
     ├── libs/layout-editor/    # egui views for editing the layout
     ├── libs/data/             # SQLite persistence and migrations
@@ -45,7 +46,7 @@ commander/
 
 Directories that do not exist yet are created when the first feature needs them. Add each new crate to `members` in the root `Cargo.toml`.
 
-`libs/core` depends on no other crate of the workspace. Only `bin/app` knows all the others. Read `docs/adr/` before an architectural change; if the change contradicts a record, raise it with the user first.
+`libs/common` depends on no other crate of the workspace. Only `bin/app` knows all the others. Read `docs/adr/` before an architectural change; if the change contradicts a record, raise it with the user first.
 
 # Hard Constraints
 
@@ -61,7 +62,7 @@ Directories that do not exist yet are created when the first feature needs them.
 # Localization
 
 - Use Fluent (`fluent-rs`).
-- Store translations in separate `.ftl` files, organized by locale (`en-US`, `it-IT`).
+- Store translations in separate `.ftl` files, organized by locale: `assets/i18n/en-US/` and `assets/i18n/it-IT/`.
 - Load and look up translations only through a dedicated `Localization` module.
 - Keep translated strings out of UI code, and use translation keys consistently across the application.
 - Switch language at runtime through an application-level locale selector.
