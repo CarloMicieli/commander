@@ -6,3 +6,5 @@
 - [EVENTS](events.md): how driver events update the railway state and reach the layout on screen.
 - [TURNOUTS](turnouts.md): how turnouts are modelled and controlled, including states, feedback, inversion, locking and persistence.
 - [RAILWAY_SIGNALS](railway_signals.md): signalling terminology and the domain model for signals, their aspects and their DCC outputs.
+- [ADR](adr/README.md): the architecture decision records, with the status of each one and how to write a new one.
+- [RELEASING](releasing.md): how to publish a release, do a dry run and recover when something fails.
