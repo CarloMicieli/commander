@@ -69,5 +69,6 @@ All of them use `packaging/linux/commander.desktop` and the icons in `assets/ico
 
 - They are built on Ubuntu 26.04, so they need glibc 2.43 or newer.
 - They are not signed. `SHA256SUMS` on the release page has their checksums.
-- Library dependencies are detected from the binary. `egui` loads its graphics libraries (OpenGL, X11, Wayland, xkbcommon) while running, so they are not detected: list them in `depends` (DEB) and `requires` (RPM) when `egui` is added.
-- The workflow runs the packaged application, which exits immediately today. Update those checks when it opens a window.
+- Library dependencies are detected from the binary. The graphics libraries (OpenGL, X11, Wayland, xkbcommon) are loaded while running, so they are not detected: they are listed by hand in `depends` (DEB) and `requires` (RPM). The AppImage does not contain them, and uses those of the system.
+- The workflow runs the packaged application on a virtual display with `scripts/check-window.sh`, which passes when the window is still open after a few seconds.
+- The licence of the Barlow font is part of each package, as the font requires.

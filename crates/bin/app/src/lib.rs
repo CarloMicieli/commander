@@ -1,13 +1,9 @@
-pub fn sum(a: u8, b: u8) -> u8 {
-    a + b
-}
+//! Startup and wiring of the Commander desktop application.
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+pub mod about;
+pub mod localization;
+pub mod shell;
+pub mod theme;
 
-    #[test]
-    fn it_should_sum_two_numbers() {
-        assert_eq!(42, sum(21, 21));
-    }
-}
+/// The name of the application. It is the same in every language.
+pub const APP_NAME: &str = "Commander";

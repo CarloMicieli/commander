@@ -43,6 +43,7 @@ chmod +x "$work/appimagetool"
 appdir="$work/Commander.AppDir"
 install -Dm755 "$binary" "$appdir/usr/bin/commander"
 install -Dm644 "$root/packaging/linux/commander.desktop" "$appdir/usr/share/applications/commander.desktop"
+install -Dm644 "$root/assets/fonts/barlow/OFL.txt" "$appdir/usr/share/doc/commander/Barlow-OFL.txt"
 for size in 32 48 64 128 256 512; do
     install -Dm644 "$root/assets/icons/commander-$size.png" \
         "$appdir/usr/share/icons/hicolor/${size}x${size}/apps/commander.png"
