@@ -16,16 +16,34 @@ path = "src/lib.rs"
 path = "src/main.rs"
 name = "commander"
 
+[dependencies]
+anyhow      = { workspace = true }
+eframe      = { workspace = true }
+fluent      = { workspace = true }
+sys-locale  = { workspace = true }
+thiserror   = { workspace = true }
+unic-langid = { workspace = true }
+winit       = { workspace = true }
+
+[dev-dependencies]
+claims            = { workspace = true }
+egui_kittest      = { workspace = true }
+pretty_assertions = { workspace = true }
+rstest            = { workspace = true }
+
 # The Linux packages: see docs/releasing.md.
 # Paths under target/release/ are resolved by the tools, the others from this folder.
+# The libraries listed by hand are loaded while running, so the tools cannot detect them.
 
 [package.metadata.deb]
 name                 = "commander"
 section              = "misc"
 license-file         = ["../../../LICENSE", "0"]
+depends              = "$auto, libegl1, libgl1, libwayland-client0, libwayland-egl1, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0"
 extended-description = "Commander is a desktop application for controlling model railways through Digital Command Control (DCC): locomotives, accessories and layouts."
 assets = [
     ["target/release/commander", "usr/bin/", "755"],
+    ["../../../assets/fonts/barlow/OFL.txt", "usr/share/doc/commander/Barlow-OFL.txt", "644"],
     ["../../../packaging/linux/commander.desktop", "usr/share/applications/", "644"],
     ["../../../assets/icons/commander-32.png", "usr/share/icons/hicolor/32x32/apps/commander.png", "644"],
     ["../../../assets/icons/commander-48.png", "usr/share/icons/hicolor/48x48/apps/commander.png", "644"],
@@ -47,5 +65,19 @@ assets = [
     { source = "../../../assets/icons/commander-128.png", dest = "/usr/share/icons/hicolor/128x128/apps/commander.png", mode = "644" },
     { source = "../../../assets/icons/commander-256.png", dest = "/usr/share/icons/hicolor/256x256/apps/commander.png", mode = "644" },
     { source = "../../../assets/icons/commander-512.png", dest = "/usr/share/icons/hicolor/512x512/apps/commander.png", mode = "644" },
+    { source = "../../../assets/fonts/barlow/OFL.txt", dest = "/usr/share/licenses/commander/Barlow-OFL.txt", mode = "644" },
     { source = "../../../LICENSE", dest = "/usr/share/licenses/commander/LICENSE", mode = "644" },
 ]
+
+# Sonames, because the package names differ between distributions.
+[package.metadata.generate-rpm.requires]
+"libEGL.so.1()(64bit)"             = "*"
+"libGL.so.1()(64bit)"              = "*"
+"libX11-xcb.so.1()(64bit)"         = "*"
+"libX11.so.6()(64bit)"             = "*"
+"libXcursor.so.1()(64bit)"         = "*"
+"libXi.so.6()(64bit)"              = "*"
+"libwayland-client.so.0()(64bit)"  = "*"
+"libwayland-egl.so.1()(64bit)"     = "*"
+"libxkbcommon-x11.so.0()(64bit)"   = "*"
+"libxkbcommon.so.0()(64bit)"       = "*"

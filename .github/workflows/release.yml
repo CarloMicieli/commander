@@ -70,13 +70,14 @@ jobs:
           cargo generate-rpm -p crates/bin/app --auto-req builtin --output "dist/commander-${VERSION}.x86_64.rpm"
           scripts/build-appimage.sh "dist/commander-${VERSION}-x86_64.AppImage"
 
-      # The application prints a line and exits. When it opens a window, these steps need a
-      # virtual display and a way to stop it.
+      # The virtual display installs some graphics libraries too, so this can miss a dependency
+      # that the package does not list
       - name: 🧪 Check the DEB
         run: |
           sudo apt-get update
           sudo apt-get install -y ./dist/*.deb
-          /usr/bin/commander
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          scripts/check-window.sh /usr/bin/commander
 
       - name: 🧪 Check the RPM
         run: |
@@ -91,7 +92,7 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: 1
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          "./dist/commander-${VERSION}-x86_64.AppImage"
+          scripts/check-window.sh "./dist/commander-${VERSION}-x86_64.AppImage"
 
       - name: 🔒 Write the checksums
         working-directory: dist

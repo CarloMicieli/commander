@@ -12,7 +12,7 @@ cargo run -p app                                                # run the applic
 cargo fmt --all                                                 # format
 cargo clippy --all-targets --all-features -- -D warnings        # lint; warnings are errors
 cargo test --workspace                                          # all tests
-cargo test -p app it_should_sum_two_numbers                     # one test
+cargo test -p app it_should_quit_from_the_menu                  # one test
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps      # documentation
 cargo deny check                                                # licenses, advisories, bans and sources (deny.toml)
 ```
@@ -26,6 +26,7 @@ commander/
 ├── Cargo.toml
 ├── Cargo.lock
 ├── assets/
+│   ├── fonts/                 # typefaces, each with its licence
 │   ├── i18n/                  # Fluent translations, one folder per locale
 │   ├── icons/
 │   ├── rolling-stock/
@@ -33,7 +34,7 @@ commander/
 │   ├── signals/
 │   └── accessories/
 ├── packaging/linux/           # desktop entry of the Linux packages
-├── scripts/                   # release notes, AppImage and icons
+├── scripts/                   # release notes, AppImage, icons and window check
 └── crates/
     ├── bin/app/               # startup and wiring; binary: commander
     ├── libs/common/           # domain types and rules; no I/O, egui or sqlx

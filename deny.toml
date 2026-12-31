@@ -34,6 +34,11 @@ allow = [
 confidence-threshold = 0.9
 unused-allowed-license = "allow"
 
+# The fonts bundled with egui. Their licenses allow embedding, but are not meant for code.
+[[licenses.exceptions]]
+crate = "epaint_default_fonts"
+allow = ["OFL-1.1", "Ubuntu-font-1.0"]
+
 [bans]
 multiple-versions = "warn"
 
