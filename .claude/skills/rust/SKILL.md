@@ -7,7 +7,8 @@ description: Rust conventions for Commander - naming, typed errors, value object
 
 ## Types
 
-- Make invalid values impossible to build. Wrap primitives that have rules in a newtype with a private field and a validating constructor:
+- Give every domain concept its own type, including identifiers, names and quantities with a unit. Never use a bare `String`, `bool` or number for one in a field or signature.
+- Make invalid values impossible to build. Keep the field of a newtype private, and validate in the constructor when the value has rules:
 
   ```rust
   /// The DCC address of a locomotive decoder.
@@ -28,8 +29,11 @@ description: Rust conventions for Commander - naming, typed errors, value object
   }
   ```
 
+- Use different types for quantities that can be confused: `Speed` is normalized, `SpeedLimit` is in km/h.
+- Use primitives only inside a newtype and at the edges, where data enters or leaves the domain: UI drafts, database rows, JSON and protocol encoding. Convert there, with the constructor. A predicate such as `is_locked` can return `bool`.
+
 - Put behaviour on the entity that owns the data, instead of public fields changed from outside.
-- Prefer an enum to a `bool` parameter or a set of related `Option` fields.
+- Prefer an enum to a `bool` field or parameter, or to a set of related `Option` fields.
 - Match domain enums exhaustively. A `_` arm hides the cases added later.
 
 ## Naming
