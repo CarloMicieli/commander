@@ -5,7 +5,7 @@ description: Persistence conventions for Commander with sqlx and SQLite - querie
 
 # sqlx and SQLite
 
-All of this belongs in `crates/storage`. No other crate depends on `sqlx`, except `crates/bin/app` where the wiring needs it.
+All of this belongs in `crates/libs/data`. No other crate depends on `sqlx`, except `crates/bin/app` where the wiring needs it.
 
 ## Queries
 
@@ -37,11 +37,21 @@ All of this belongs in `crates/storage`. No other crate depends on `sqlx`, excep
 
 - Rows are private types of this crate, named `Db<Entity>Row`. They never leave it.
 - Convert them with a fallible `row_to_<entity>` function that uses the domain constructors. An invalid row is an error, not a default value.
-- Map `sqlx::Error` to the error of the port. Translate a unique violation into its domain meaning, such as "address already in use".
+- Map `sqlx::Error` to the error type of the repository trait. Translate a unique violation into its domain meaning, such as "address already in use".
 
 ## Tests
 
 - Test repositories against a real SQLite database with all the migrations applied, never against a mock of `sqlx`.
-- Use `#[sqlx::test]`, which gives each test its own database.
+- Use `#[sqlx::test]`, which gives each test its own database, and load the initial data from SQL fixtures instead of inserting it in the test:
+
+  ```rust
+  #[sqlx::test(
+      migrations = "./migrations",
+      fixtures("../../../fixtures/test_locomotives.sql")
+  )]
+  async fn it_should_report_an_unknown_locomotive(pool: sqlx::SqlitePool) {
+  ```
+
+  The path of `migrations` starts from the crate root, and the path of a fixture from the file that contains the test.
 - With `sqlite::memory:`, limit the pool to one connection: each connection opens a separate empty database.
 - Cover the round trip of an entity, each constraint that has a domain meaning, and the rollback of a failed transaction.

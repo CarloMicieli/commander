@@ -13,35 +13,59 @@ cargo fmt --all                                                 # format
 cargo clippy --all-targets --all-features -- -D warnings        # lint; warnings are errors
 cargo test --workspace                                          # all tests
 cargo test -p app it_should_sum_two_numbers                     # one test
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps      # documentation
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same checks, with `cargo fmt --all --check`.
+CI (`.github/workflows/ci.yml`) runs the format (`cargo fmt --all --check`), lint and test checks, but not the documentation build.
 
 # Architecture
 
-This is the **target** layout. Only `crates/bin/app` exists now: create another crate when the first feature needs it, and add it to `members` in the root `Cargo.toml`.
+```text
+commander/
+├── Cargo.toml
+├── Cargo.lock
+├── assets/
+│   ├── icons/
+│   ├── rolling-stock/
+│   ├── track/
+│   ├── signals/
+│   └── accessories/
+└── crates/
+    ├── bin/app/               # startup and wiring; binary: commander
+    ├── libs/core/             # domain types and rules; no I/O, egui or sqlx
+    ├── libs/layout/           # egui views of the layout
+    ├── libs/layout-editor/    # egui views for editing the layout
+    ├── libs/data/             # SQLite persistence and migrations
+    ├── libs/driver/           # command station drivers
+    │   ├── Cargo.toml
+    │   ├── simulator/
+    │   └── z21/
+    └── architecture-tests/    # checks the dependency rules between crates
+```
 
-| Crate                | Role                                                                | May depend on       |
-| -------------------- | ------------------------------------------------------------------- | ------------------- |
-| `crates/domain`      | Entities, value objects and rules. No I/O, `egui` or `sqlx`         | nothing internal    |
-| `crates/application` | Use cases, and ports (traits) for repositories and command stations | domain              |
-| `crates/storage`     | SQLite adapters and migrations                                      | application, domain |
-| `crates/dcc`         | Command station protocols and transports                            | application, domain |
-| `crates/ui`          | `egui` views and view state                                         | application, domain |
-| `crates/bin/app`     | Startup and wiring only                                             | all                 |
+Directories that do not exist yet are created when the first feature needs them. Add each new crate to `members` in the root `Cargo.toml`.
 
-`storage`, `dcc` and `ui` never depend on each other. Read `docs/adr/` before an architectural change; if the change contradicts a record, raise it with the user first.
+`libs/core` depends on no other crate of the workspace. Only `bin/app` knows all the others. Read `docs/adr/` before an architectural change; if the change contradicts a record, raise it with the user first.
 
 # Hard Constraints
 
 - **Errors**: no `unwrap()` or `expect()` outside tests. Each crate returns its own typed errors.
 - **Responsive UI**: never block an `egui` frame. Database, network and serial work runs in the background.
 - **Real hardware**: commands move physical trains.
-  - Tests never talk to a real command station. Use a fake behind the port.
+  - Tests never talk to a real command station. Use the simulator driver or a fake.
   - Stop and emergency stop never wait behind other queued commands.
-- **Localization**: no hardcoded user-facing text. Every key exists in both English (`en`) and Italian (`it`). The i18n library is not chosen yet: ask before the first UI text is added.
-- **Dependencies**: never add or update one without the user's confirmation. Declare versions in `[workspace.dependencies]` and inherit them with `{ workspace = true }`.
+- **Localization**: never hardcode user-facing text in `egui` widgets. Every key exists in both English (`en-US`) and Italian (`it-IT`). See [Localization](#localization).
+- **Dependencies**: never add or update one without the user's confirmation. Declare versions in `[workspace.dependencies]` and inherit them with `{ workspace = true }`. The crates that this file and the skills tell you to use are already approved: add them when first needed.
 - **Tests**: never skip, disable or delete a failing test to make a check pass. Fix the cause.
+
+# Localization
+
+- Use Fluent (`fluent-rs`).
+- Store translations in separate `.ftl` files, organized by locale (`en-US`, `it-IT`).
+- Load and look up translations only through a dedicated `Localization` module.
+- Keep translated strings out of UI code, and use translation keys consistently across the application.
+- Switch language at runtime through an application-level locale selector.
+- Fall back to `en-US` when a translation is missing.
 
 # Conventions
 
@@ -51,9 +75,8 @@ This is the **target** layout. Only `crates/bin/app` exists now: create another 
 
 # Definition of Done
 
-1. Rules are in `domain` or `application`, not in an adapter or a view.
-2. New behaviour has tests, and new UI text has both translations.
-3. Format, Clippy and all tests pass with no warnings.
+1. New behaviour has tests, and new UI text has both translations.
+2. Format, Clippy, all tests and the documentation build pass with no warnings.
 
 # Commits
 

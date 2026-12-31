@@ -1,6 +1,6 @@
 ---
 name: rust
-description: Rust conventions for Commander - naming, typed errors, value objects, ownership and tests. Use when writing, refactoring or reviewing any *.rs file in this repository.
+description: Rust conventions for Commander - naming, typed errors, value objects, ownership, documentation and tests. Use when writing, refactoring or reviewing any *.rs file in this repository.
 ---
 
 # Rust conventions
@@ -40,8 +40,10 @@ description: Rust conventions for Commander - naming, typed errors, value object
 
 ## Errors
 
+- Use `thiserror` for the typed errors of the library crates.
+- Use `anyhow` only in `crates/bin/app`, to add context to errors that end the program. It never appears in the API of a library crate.
 - Define one error enum per concern, with a variant for each case that a caller can handle differently.
-- Convert errors where they cross a crate boundary. `sqlx` and transport errors never appear in the signature of a port.
+- Convert errors where they cross a crate boundary. `sqlx` and transport errors never appear in the signature of a repository or driver trait.
 - Keep the original error as the `source`, so that logs show the cause.
 - Errors carry data, not translated text. The UI chooses the message for the user.
 
@@ -56,9 +58,24 @@ description: Rust conventions for Commander - naming, typed errors, value object
 
 Fix a warning instead of silencing it. When an exception is justified, use `#[expect(lint, reason = "...")]` on the smallest item possible.
 
+## Documentation
+
+- Document all public APIs using `///` and crates/modules using `//!`.
+- Clearly describe purpose, behavior, constraints, and relevant API contracts.
+- Document errors (`# Errors`), panics (`# Panics`), and safety requirements (`# Safety`) where applicable.
+- Keep documentation accurate and synchronized with implementation changes.
+- Avoid redundant comments and implementation details that are not part of the public API.
+- Ensure documentation builds without warnings or broken links.
+
 ## Tests
 
+- Name every test `it_should_<behaviour>`: `it_should_reject_an_address_above_the_maximum`.
+- Use these crates to reduce boilerplate, as `[dev-dependencies]`:
+  - [`rstest`](https://crates.io/crates/rstest) for fixtures and for parametrized cases, instead of repeated tests.
+  - [`fake`](https://crates.io/crates/fake) to create test data. Set by hand the values that the test is about.
+  - [`pretty_assertions`](https://crates.io/crates/pretty_assertions) for `assert_eq!` and `assert_ne!`.
+  - [`claims`](https://crates.io/crates/claims) for `Result`, `Option` and ordering, such as `assert_ok!`, `assert_err!` and `assert_some_eq!`.
 - Unit tests go in a `#[cfg(test)] mod tests` at the end of the file. Tests of the public API go in `tests/`.
-- Test the domain directly, use cases with fakes behind the ports, and adapters against the real format or database.
+- Test the domain directly, use cases with fake repositories and drivers, and the real implementations against the real format or database.
 - Cover the limits of a value object: the smallest, the largest, and the first invalid value on each side.
 - Do not use `sleep` to wait for something. Use a channel or a controlled clock.

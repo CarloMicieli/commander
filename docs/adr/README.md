@@ -5,7 +5,6 @@ Each record explains one significant decision: its context, the options, and the
 | ADR                                  | Title                | Status   |
 | ------------------------------------ | -------------------- | -------- |
 | [0001](0001-choice-of-technology.md) | Choice of technology | Accepted |
-| [0002](0002-layered-crates.md)       | Layered crates       | Accepted |
 
 ## When to write one
 

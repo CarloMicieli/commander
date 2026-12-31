@@ -16,7 +16,7 @@ The `egui` and `eframe` APIs change between releases. Check docs.rs for the vers
 
 ## State
 
-- Keep view state (selection, open dialogs, text being edited) in `crates/ui`, separate from domain types.
+- Keep view state (selection, open dialogs, text being edited) in `crates/libs/layout/` and `crates/libs/layout-editor/`, separate from domain types.
 - Edit a draft with plain `String` fields, and convert it to domain types on submit. Show validation errors next to the field.
 - Prefer views that return actions to views that perform them:
 
@@ -29,7 +29,7 @@ The `egui` and `eframe` APIs change between releases. Check docs.rs for the vers
   fn throttle(ui: &mut egui::Ui, state: &mut ThrottleState) -> Option<ThrottleAction>
   ```
 
-  The caller sends the action to the application layer. Views stay easy to test.
+  The caller performs the action. Views stay easy to test.
 
 ## Background work
 
