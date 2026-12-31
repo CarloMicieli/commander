@@ -560,6 +560,37 @@ This separation will make it considerably easier to add new DCC systems and acce
 Here is a starting point for the domain model:
 
 ```rust
+/// The internal identifier of a turnout, independent of its hardware address.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TurnoutId(pub u64);
+
+/// The hardware connection that controls a turnout.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SystemId(pub String);
+
+/// The DCC accessory address of a turnout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TurnoutAddress(u16);
+
+impl TurnoutAddress {
+    pub const MAX: u16 = 2_044;
+
+    /// # Errors
+    /// Returns an error when `value` is outside `1..=2_044`.
+    pub fn new(value: u16) -> Result<Self, TurnoutError> {
+        match value {
+            1..=Self::MAX => Ok(Self(value)),
+            _ => Err(TurnoutError::AddressOutOfRange(value)),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum TurnoutError {
+    #[error("turnout address {0} is out of range")]
+    AddressOutOfRange(u16),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TurnoutPosition {
     Unknown,
@@ -586,12 +617,12 @@ pub enum FeedbackMode {
 
 #[derive(Debug, Clone)]
 pub struct Turnout {
-    pub id: u64,
+    pub id: TurnoutId,
     pub name: String,
     pub description: Option<String>,
 
-    pub system_id: String,
-    pub address: u16,
+    pub system_id: SystemId,
+    pub address: TurnoutAddress,
 
     pub commanded_state: TurnoutPosition,
     pub feedback_state: TurnoutFeedback,
@@ -606,6 +637,8 @@ pub struct Turnout {
     pub thrown_speed: Option<f32>,
 }
 ```
+
+See [Addresses](addresses.md) for the range of the accessory addresses.
 
 This is deliberately a starting point rather than a complete implementation.
 
@@ -668,43 +701,3 @@ At application startup, the physical position of a turnout may not be known.
 The application should therefore initialise its feedback state to Unknown unless it can obtain actual feedback.
 
 An optional startup procedure could request that all turnouts be moved to a predefined position, but this should be an explicit configuration because moving turnouts during startup can be dangerous if trains are present.
-
----
-
-# 14. Summary
-
-A turnout is more than a DCC accessory address. It is a managed railway object that combines:
-
-1. Hardware identification.
-2. Commanded position.
-3. Physical feedback.
-4. Control operations.
-5. Inversion.
-6. Locking.
-7. Automatic retry.
-8. Speed restrictions.
-9. Persistence.
-
-The most important architectural decision is to keep the logical turnout model independent of the underlying DCC hardware.
-
-This will allow your application to support different command stations, accessory decoders, feedback systems and control mechanisms without requiring changes to the higher-level railway management functionality.
-
----
-
-## My architectural recommendations
-
-Before moving on to implementation, I would make three important adjustments to the proposed model.
-
-**1. Use separate commanded and physical states.**
-
-This is fundamental. Never assume that sending a DCC command means that a turnout has physically moved.
-
-**2. Use a lock-owner collection rather than a Boolean.**
-
-A turnout can be protected simultaneously by multiple routes or signalling operations. Lock ownership must therefore be independently tracked.
-
-**3. Treat a turnout as a domain object, not as a DCC device.**
-
-A turnout should not need to know whether it is operated by a Lenz, Digitrax, Zimo or other DCC system. That responsibility belongs to the hardware interface.
-
-This will give you a much cleaner Rust architecture and make future expansion significantly easier.
