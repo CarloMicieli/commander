@@ -31,7 +31,7 @@ Different command station implementations must expose a common interface, allowi
 | Database access | SQLx |
 | Serialization | Serde |
 | Layout document format | JSON |
-| Compression | Zstandard (optional) |
+| Compression | Zstandard |
 | Logging | tracing |
 | Log output | tracing-subscriber / tracing-appender |
 | UI testing | egui_kittest |
@@ -377,7 +377,6 @@ A layout document contains:
 
 - Layout metadata.
 - Track elements.
-- Track connections.
 - Turnouts.
 - Signals.
 - Sensors.
@@ -401,25 +400,11 @@ Importing a layout must not silently overwrite existing roster or decoder config
 
 ### 6.4 Layout sharing
 
-The initial layout format will use plain JSON.
+A layout is exported to a file with the `.railway` extension: a versioned JSON document, compressed with Zstandard and described by a JSON Schema. [ADR 0002](adr/0002-railway-file-format.md) explains the format and how it can change.
 
-Base64 encoding will not be used as a compression mechanism because it increases the document size.
+Base64 encoding is not used, because it increases the size of the document.
 
-If additional compression or packaging becomes necessary, a dedicated `.railway` archive format can be introduced.
-
-Such an archive could contain:
-
-```text
-main-layout.railway
-│
-├── manifest.json
-├── layout.json
-└── assets/
-    ├── background.png
-    └── custom-symbols/
-```
-
-This allows layouts to be shared together with their custom graphical assets.
+Custom graphical assets are not part of the file yet. If they are added, a later version of the format can become an archive that contains the layout and its assets.
 
 ## 7. Layout Editor and Asset Management
 

@@ -2,9 +2,10 @@
 
 Each record explains one significant decision: its context, the options, and the consequences.
 
-| ADR                                  | Title                | Status   |
-| ------------------------------------ | -------------------- | -------- |
-| [0001](0001-choice-of-technology.md) | Choice of technology | Accepted |
+| ADR                                  | Title                      | Status   |
+| ------------------------------------ | -------------------------- | -------- |
+| [0001](0001-choice-of-technology.md) | Choice of technology       | Accepted |
+| [0002](0002-railway-file-format.md)  | The `.railway` layout file | Proposed |
 
 ## When to write one
 
