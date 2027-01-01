@@ -1,5 +1,7 @@
 # Menu della barra superiore
 menu-open = Menu
+menu-export = Esporta il tracciato…
+menu-import = Importa un tracciato…
 menu-about = Informazioni su Commander
 menu-quit = Esci
 
@@ -143,3 +145,49 @@ vehicle-telescope-hood-wagons = Carro a cappe telescopiche
 vehicle-trailer-baggage-car = Rimorchiata con bagagliaio
 vehicle-trailer-car = Rimorchiata
 vehicle-train-set = Convoglio
+
+# Modes and command station
+mode-build = Costruisci
+mode-drive = Guida
+loading = Caricamento del tracciato…
+layout-new-name = Il mio plastico
+drive-no-layout = Non c'è ancora un tracciato
+drive-build = Disegna il tracciato
+station-connect = Collega il simulatore
+station-connected = Simulatore collegato
+station-disconnect = Ferma tutti i treni e scollega
+station-disconnected = Simulatore non collegato
+stop-all = Ferma tutto
+stop-all-keys = Esc
+
+# Messages above the panel
+banner-connect = Collega
+banner-dismiss = Chiudi
+banner-release = Riprendi
+banner-stopped = Tutti i treni sono fermi
+banner-try-again = Riprova
+problem-address-in-use = Un'altra locomotiva ha questo indirizzo: la modifica non è salvata
+problem-command-not-sent = Il comando non è arrivato alla centrale
+problem-edit-refused = Non c'è spazio per l'elemento
+problem-export-failed = Il file non è stato scritto
+problem-import-access = Il file non si può leggere
+problem-import-damaged = Il file è danneggiato, o non è un tracciato di Commander
+problem-import-invalid = Il file contiene un tracciato non valido
+problem-import-version = Il file è di una versione più recente di Commander
+problem-layout-damaged = Il tracciato salvato è danneggiato. Ora è nel file layout-damaged.railway
+problem-no-address = Manca l'indirizzo: scrivilo nella modalità Costruisci
+problem-not-connected = La centrale non è collegata
+problem-not-saved = Le ultime modifiche non sono salvate
+problem-signal-not-confirmed = Il segnale { $name } non ha risposto
+problem-station-lost = Il collegamento con la centrale è caduto
+problem-stop-not-sent = L'arresto non è arrivato alla centrale: togli corrente ai binari
+problem-turnout-not-confirmed = Lo scambio { $name } non ha risposto
+
+# Layout files
+files-export = Esporta il tracciato
+files-import = Importa un tracciato
+files-type = Tracciato di Commander
+import-cancel = Annulla
+import-confirm = Sostituisci
+import-replaces = Il file sostituisce il tracciato attuale. Esportalo prima, se vuoi conservarlo.
+import-title = Sostituire il tracciato?

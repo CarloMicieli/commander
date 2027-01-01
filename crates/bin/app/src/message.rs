@@ -41,6 +41,8 @@ pub enum Problem {
     AddressInUse,
     /// The command station did not get a command.
     CommandNotSent,
+    /// The editor cannot do it, because there is no space for the piece.
+    EditRefused,
     /// The file was not written.
     ExportFailed,
     /// The file was not read.
