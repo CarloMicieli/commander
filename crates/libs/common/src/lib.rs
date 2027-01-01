@@ -7,6 +7,7 @@ pub mod command;
 pub mod equipment;
 pub mod event;
 pub mod id;
+pub mod layout;
 pub mod locomotive;
 pub mod name;
 pub mod railway;
