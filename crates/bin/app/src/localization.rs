@@ -2,7 +2,8 @@
 //!
 //! This is the only module that loads and looks up Fluent messages.
 
-use fluent::{FluentBundle, FluentResource};
+use fluent::{FluentArgs, FluentBundle, FluentResource};
+use layout::texts::Texts;
 use thiserror::Error;
 use unic_langid::{LanguageIdentifier, langid};
 
@@ -103,13 +104,38 @@ impl Localization {
     ///
     /// Falls back to `en-US`, and then to the key itself, when the translation is missing.
     pub fn text(&self, key: &str) -> String {
+        self.find(key, None)
+    }
+
+    /// Returns the text for `key` in the current locale, with the values of its variables.
+    ///
+    /// Falls back as [`Self::text`] does.
+    pub fn text_with(&self, key: &str, values: &[(&str, String)]) -> String {
+        let values = values
+            .iter()
+            .map(|(name, value)| (*name, value.as_str()))
+            .collect::<FluentArgs<'_>>();
+        self.find(key, Some(&values))
+    }
+
+    fn find(&self, key: &str, values: Option<&FluentArgs<'_>>) -> String {
         let current = match self.locale {
             Locale::EnUs => &self.english,
             Locale::ItIt => &self.italian,
         };
-        lookup(current, key)
-            .or_else(|| lookup(&self.english, key))
+        lookup(current, key, values)
+            .or_else(|| lookup(&self.english, key, values))
             .unwrap_or_else(|| key.to_owned())
+    }
+}
+
+impl Texts for Localization {
+    fn text(&self, key: &str) -> String {
+        self.text(key)
+    }
+
+    fn text_with(&self, key: &str, values: &[(&str, String)]) -> String {
+        self.text_with(key, values)
     }
 }
 
@@ -131,10 +157,10 @@ fn bundle(locale: Locale, source: &str) -> Result<FluentBundle<FluentResource>, 
     Ok(bundle)
 }
 
-fn lookup(bundle: &FluentBundle<FluentResource>, key: &str) -> Option<String> {
+fn lookup(bundle: &FluentBundle<FluentResource>, key: &str, values: Option<&FluentArgs<'_>>) -> Option<String> {
     let pattern = bundle.get_message(key)?.value()?;
     let mut errors = Vec::new();
-    let text = bundle.format_pattern(pattern, None, &mut errors).into_owned();
+    let text = bundle.format_pattern(pattern, values, &mut errors).into_owned();
     errors.is_empty().then_some(text)
 }
 
@@ -202,6 +228,37 @@ mod tests {
         let localization = assert_ok!(Localization::new(Locale::ItIt));
 
         assert_eq!("not-a-key", localization.text("not-a-key"));
+    }
+
+    #[rstest]
+    #[case(Locale::EnUs, "Turnout T1: diverging")]
+    #[case(Locale::ItIt, "Scambio T1: deviato")]
+    fn it_should_put_the_values_in_the_text(#[case] locale: Locale, #[case] expected: &str) {
+        let localization = assert_ok!(Localization::new(locale));
+        let state = localization.text("panel-state-thrown");
+
+        let text = localization.text_with("panel-turnout", &[("name", "T1".to_owned()), ("state", state)]);
+
+        assert_eq!(expected, text);
+    }
+
+    #[test]
+    fn it_should_use_the_same_variables_in_every_locale() {
+        let variables = |locale: Locale| -> Vec<(&str, BTreeSet<&str>)> {
+            let mut variables: Vec<_> = locale
+                .source()
+                .lines()
+                .filter_map(|line| line.split_once(" = "))
+                .map(|(key, text)| {
+                    let names = text.split("{ $").skip(1).filter_map(|rest| rest.split(' ').next());
+                    (key, names.collect())
+                })
+                .collect();
+            variables.sort();
+            variables
+        };
+
+        assert_eq!(variables(Locale::EnUs), variables(Locale::ItIt));
     }
 
     #[test]

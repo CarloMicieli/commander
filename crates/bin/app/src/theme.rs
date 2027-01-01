@@ -118,6 +118,7 @@ fn fonts() -> FontDefinitions {
     };
     let regular = with_fallback(REGULAR);
     let semi_bold = with_fallback(SEMI_BOLD);
+    layout::fonts::add_to(&mut fonts);
     fonts.families.insert(FontFamily::Proportional, regular);
     fonts.families.insert(FontFamily::Name(SEMI_BOLD.into()), semi_bold);
     fonts

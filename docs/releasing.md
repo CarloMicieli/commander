@@ -71,4 +71,4 @@ All of them use `packaging/linux/commander.desktop` and the icons in `assets/ico
 - They are not signed. `SHA256SUMS` on the release page has their checksums.
 - Library dependencies are detected from the binary. The graphics libraries (OpenGL, X11, Wayland, xkbcommon) are loaded while running, so they are not detected: they are listed by hand in `depends` (DEB) and `requires` (RPM). The AppImage does not contain them, and uses those of the system.
 - The workflow runs the packaged application on a virtual display with `scripts/check-window.sh`, which passes when the window is still open after a few seconds.
-- The licence of the Barlow font is part of each package, as the font requires.
+- The licences of the Barlow and Jost fonts and of the rolling stock drawings are part of each package, as they require.

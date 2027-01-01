@@ -23,8 +23,11 @@ version           = "0.1.0"
 
 [workspace.dependencies]
 common            = { path = "crates/libs/common" }
+data              = { path = "crates/libs/data" }
 driver            = { path = "crates/libs/driver" }
 layout            = { path = "crates/libs/layout" }
+layout-editor     = { path = "crates/libs/layout-editor" }
+simulator         = { path = "crates/libs/driver/simulator" }
 
 anyhow            = "1.0.105"
 # Already used by `eframe`, for the crates that have views but no window.

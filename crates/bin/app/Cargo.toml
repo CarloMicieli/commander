@@ -18,10 +18,16 @@ name = "commander"
 
 [dependencies]
 anyhow      = { workspace = true }
+common      = { workspace = true }
+data        = { workspace = true }
+driver      = { workspace = true }
 eframe      = { workspace = true }
 fluent      = { workspace = true }
+layout      = { workspace = true }
+simulator   = { workspace = true }
 sys-locale  = { workspace = true }
 thiserror   = { workspace = true }
+tokio       = { workspace = true, features = ["rt-multi-thread"] }
 unic-langid = { workspace = true }
 winit       = { workspace = true }
 
@@ -47,6 +53,8 @@ extended-description = "Commander is a desktop application for controlling model
 assets = [
     ["target/release/commander", "usr/bin/", "755"],
     ["../../../assets/fonts/barlow/OFL.txt", "usr/share/doc/commander/Barlow-OFL.txt", "644"],
+    ["../../../assets/fonts/jost/OFL.txt", "usr/share/doc/commander/Jost-OFL.txt", "644"],
+    ["../../../assets/rolling-stock/LICENSE.md", "usr/share/doc/commander/rolling-stock-LICENSE.md", "644"],
     ["../../../packaging/linux/commander.desktop", "usr/share/applications/", "644"],
     ["../../../assets/icons/commander-32.png", "usr/share/icons/hicolor/32x32/apps/commander.png", "644"],
     ["../../../assets/icons/commander-48.png", "usr/share/icons/hicolor/48x48/apps/commander.png", "644"],
@@ -69,6 +77,8 @@ assets = [
     { source = "../../../assets/icons/commander-256.png", dest = "/usr/share/icons/hicolor/256x256/apps/commander.png", mode = "644" },
     { source = "../../../assets/icons/commander-512.png", dest = "/usr/share/icons/hicolor/512x512/apps/commander.png", mode = "644" },
     { source = "../../../assets/fonts/barlow/OFL.txt", dest = "/usr/share/licenses/commander/Barlow-OFL.txt", mode = "644" },
+    { source = "../../../assets/fonts/jost/OFL.txt", dest = "/usr/share/licenses/commander/Jost-OFL.txt", mode = "644" },
+    { source = "../../../assets/rolling-stock/LICENSE.md", dest = "/usr/share/licenses/commander/rolling-stock-LICENSE.md", mode = "644" },
     { source = "../../../LICENSE", dest = "/usr/share/licenses/commander/LICENSE", mode = "644" },
 ]
 

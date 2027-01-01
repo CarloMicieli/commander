@@ -44,6 +44,8 @@ appdir="$work/Commander.AppDir"
 install -Dm755 "$binary" "$appdir/usr/bin/commander"
 install -Dm644 "$root/packaging/linux/commander.desktop" "$appdir/usr/share/applications/commander.desktop"
 install -Dm644 "$root/assets/fonts/barlow/OFL.txt" "$appdir/usr/share/doc/commander/Barlow-OFL.txt"
+install -Dm644 "$root/assets/fonts/jost/OFL.txt" "$appdir/usr/share/doc/commander/Jost-OFL.txt"
+install -Dm644 "$root/assets/rolling-stock/LICENSE.md" "$appdir/usr/share/doc/commander/rolling-stock-LICENSE.md"
 for size in 32 48 64 128 256 512; do
     install -Dm644 "$root/assets/icons/commander-$size.png" \
         "$appdir/usr/share/icons/hicolor/${size}x${size}/apps/commander.png"
