@@ -37,7 +37,13 @@
 
 ## 📸 Screenshots
 
-<!-- Add application screenshots here -->
+Driving a train on the simulated command station:
+
+![The Drive mode, with the track panel, the throttle and the trains](docs/images/drive.png)
+
+Drawing the layout:
+
+![The Build mode, with the toolbox, the track panel and the settings of a piece](docs/images/build.png)
 
 ## 🛠️ Getting Started
 
@@ -81,13 +87,36 @@ cargo run -p app
 
 `rustup` downloads the Rust version that the project needs on the first build.
 
+## 🎮 How to use
+
+Commander starts connected to a simulated command station, so it needs no hardware.
+
+- **Build**: drag pieces from the list on the left to the panel, or click a piece and then the panel. Give an address to each turnout and signal. The list on the right shows what is left to finish.
+- **Drive**: add a train, then use the throttle. Click a turnout to move it, and a signal to change it.
+- **Menu**: export the layout to a `.railway` file, or import one. Commander also saves the layout and the trains by itself.
+
+| Key | Mode | Action |
+|---|---|---|
+| `Esc` | every mode | Stop all trains |
+| `Space` | Drive | Stop all trains |
+| `1` to `9` | Drive | Choose a train |
+| `↑` `↓` | Drive | Change the speed |
+| `←` `→` | Drive | Reverse, forward |
+| `L`, `F1` to `F12` | Drive | Lights and functions |
+| `R` | Build | Turn a piece |
+| `Ctrl+D`, `Del` | Build | Copy or delete a piece |
+| `Ctrl+Z`, `Ctrl+Shift+Z` | Build | Undo, redo |
+| `Space` and drag | Build | Move the panel |
+
+Zoom with the mouse wheel. The middle button moves the panel in both modes.
+
 ## 🗺️ Roadmap
 
-- [ ] Locomotive management
-- [ ] Speed and direction control
-- [ ] Accessory management
-- [ ] DCC command station integration
-- [ ] Layout management
+- [x] Locomotive management
+- [x] Speed and direction control
+- [x] Accessory management
+- [ ] DCC command station integration (only the simulator, for now)
+- [x] Layout management
 
 ## 🤝 Contributing
 

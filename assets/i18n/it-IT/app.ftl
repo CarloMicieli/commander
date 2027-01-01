@@ -12,6 +12,7 @@ about-version = Versione
 about-author = Autore
 about-license = Licenza
 about-repository = Repository
+about-drawings = Disegni dei treni
 about-close = Chiudi
 
 # Track panel
@@ -191,3 +192,40 @@ import-cancel = Annulla
 import-confirm = Sostituisci
 import-replaces = Il file sostituisce il tracciato attuale. Esportalo prima, se vuoi conservarlo.
 import-title = Sostituire il tracciato?
+
+# Trains
+train-add = Aggiungi un treno
+train-add-first = Aggiungi il primo treno
+train-edit = Modifica
+train-forward = Avanti
+train-functions = Funzioni
+train-lights = Luci
+train-none = Nessun treno
+train-none-hint = Aggiungi un treno per guidarlo
+train-requested = Richiesta: { $speed } km/h
+train-reverse = Indietro
+train-slider = Velocità
+train-speed = { $speed } km/h
+train-stop = Ferma
+
+# Form of a train
+form-address = Indirizzo
+form-cancel = Annulla
+form-cars = Carrozze e carri
+form-error-address = L'indirizzo è un numero da 1 a 10239
+form-error-address-in-use = Un altro treno ha questo indirizzo
+form-error-name = Scrivi un nome da 1 a 64 caratteri
+form-error-top-speed = La velocità massima è un numero maggiore di 0
+form-locomotives = Locomotive
+form-name = Nome
+form-nothing-found = Nessun risultato
+form-remove = Elimina il treno
+form-remove-cancel = No, tienilo
+form-remove-car = Togli l'ultimo
+form-remove-confirm = Sì, eliminalo
+form-remove-question = Eliminare questo treno dall'elenco?
+form-save = Salva
+form-search = Cerca
+form-title-edit = Modifica il treno
+form-title-new = Nuovo treno
+form-top-speed = Velocità massima (km/h)

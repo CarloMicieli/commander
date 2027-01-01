@@ -12,6 +12,7 @@ about-version = Version
 about-author = Author
 about-license = Licence
 about-repository = Repository
+about-drawings = Train drawings
 about-close = Close
 
 # Track panel
@@ -191,3 +192,40 @@ import-cancel = Cancel
 import-confirm = Replace
 import-replaces = The file replaces the current layout. Export it first if you want to keep it.
 import-title = Replace the layout?
+
+# Trains
+train-add = Add a train
+train-add-first = Add the first train
+train-edit = Change
+train-forward = Forward
+train-functions = Functions
+train-lights = Lights
+train-none = No trains
+train-none-hint = Add a train to drive it
+train-requested = Requested: { $speed } km/h
+train-reverse = Reverse
+train-slider = Speed
+train-speed = { $speed } km/h
+train-stop = Stop
+
+# Form of a train
+form-address = Address
+form-cancel = Cancel
+form-cars = Cars
+form-error-address = The address is a number from 1 to 10239
+form-error-address-in-use = Another train has this address
+form-error-name = Write a name of 1 to 64 characters
+form-error-top-speed = The top speed is a number above 0
+form-locomotives = Locomotives
+form-name = Name
+form-nothing-found = Nothing has this name
+form-remove = Remove the train
+form-remove-cancel = Keep it
+form-remove-car = Remove the last car
+form-remove-confirm = Yes, remove it
+form-remove-question = Remove this train from the list?
+form-save = Save
+form-search = Search
+form-title-edit = Change the train
+form-title-new = New train
+form-top-speed = Top speed (km/h)

@@ -8,11 +8,11 @@ use crate::localization::Localization;
 use crate::message::{Message, Problem};
 use crate::theme;
 use crate::top_bar::{self, TopBarAction};
+use crate::train::{TrainAction, TrainController};
 use common::layout::{GridSize, Layout};
 use common::name::LayoutName;
-use eframe::egui::{
-    Align2, Area, CentralPanel, Context, Frame, Id, Key, Modal, Modifiers, Order, Ui, ViewportCommand, vec2,
-};
+use common::speed::Speed;
+use eframe::egui::{Align2, Area, CentralPanel, Context, Frame, Id, Key, Modal, Modifiers, Order, Ui, ViewportCommand};
 use layout::panel::{Dragging, PanelAction, PanelView, Scene, operate};
 use layout_editor::command::{EditCommand, EditError};
 use layout_editor::editor::{Editor, EditorAction};
@@ -48,6 +48,7 @@ pub struct CommanderApp {
     mode: Mode,
     panel: PanelView,
     problem: Option<Problem>,
+    trains: TrainController,
 }
 
 impl CommanderApp {
@@ -73,6 +74,7 @@ impl CommanderApp {
             mode: Mode::default(),
             panel: PanelView::default(),
             problem: None,
+            trains: TrainController::default(),
         }
     }
 
@@ -151,6 +153,7 @@ impl CommanderApp {
             layout,
             state: Some(&snapshot.state),
         };
+        let from_trains = self.trains.show(ui, snapshot, &self.localization);
         let mut action = None;
         let mut wants_to_build = false;
         CentralPanel::no_frame().show(ui, |ui| {
@@ -166,6 +169,32 @@ impl CommanderApp {
         }
         if wants_to_build {
             self.mode = Mode::Build;
+        }
+        for action in from_trains {
+            self.control_train(action, snapshot);
+        }
+    }
+
+    fn control_train(&mut self, action: TrainAction, snapshot: &Snapshot) {
+        match action {
+            TrainAction::Add => self.trains.add(),
+            TrainAction::Edit(id) => {
+                if let Some(train) = snapshot.equipment.locomotive(id) {
+                    self.trains.edit(train);
+                }
+            }
+            TrainAction::Operate(operation) => self.control.perform(operation),
+            TrainAction::Remove(id) => self.control.remove_locomotive(id),
+            TrainAction::Save(train) => {
+                let old = snapshot.equipment.locomotive(train.id);
+                if old.is_some_and(|old| old.address != train.address) {
+                    // Nothing could stop it later, because the old address is forgotten.
+                    self.control.perform(Operation::Drive(train.id, Speed::STOPPED));
+                }
+                self.trains.select(train.id);
+                self.control.put_locomotive(train);
+            }
+            TrainAction::Select(id) => self.trains.select(id),
         }
     }
 
@@ -328,7 +357,8 @@ fn loading(ui: &mut Ui, texts: &Localization) {
 /// Tells what to do when there is nothing to show. Returns whether the user wants to draw.
 fn no_layout(ui: &Ui, texts: &Localization) -> bool {
     Area::new(Id::unique("no-layout"))
-        .anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
+        .fixed_pos(ui.max_rect().center())
+        .pivot(Align2::CENTER_CENTER)
         .order(Order::Middle)
         .show(ui.ctx(), |ui| {
             ui.vertical_centered(|ui| {
@@ -341,7 +371,14 @@ fn no_layout(ui: &Ui, texts: &Localization) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+impl CommanderApp {
+    pub(crate) fn control(&self) -> &Control {
+        &self.control
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
     use super::*;
     use crate::files::Choice;
     use crate::localization::Locale;
@@ -376,11 +413,11 @@ mod tests {
         }
     }
 
-    fn window(locale: Locale) -> Harness<'static, CommanderApp> {
+    pub(crate) fn window(locale: Locale) -> Harness<'static, CommanderApp> {
         window_with_theme(locale, Theme::Light)
     }
 
-    fn window_with_theme(locale: Locale, theme: Theme) -> Harness<'static, CommanderApp> {
+    pub(crate) fn window_with_theme(locale: Locale, theme: Theme) -> Harness<'static, CommanderApp> {
         window_with_messages(locale, theme).0
     }
 
@@ -400,13 +437,16 @@ mod tests {
         (harness, sender)
     }
 
-    fn click(harness: &mut Harness<'_, CommanderApp>, label: &str) {
+    pub(crate) fn click(harness: &mut Harness<'_, CommanderApp>, label: &str) {
         harness.get_by_label(label).click();
         harness.run();
     }
 
     /// Draws frames until the background work makes `condition` true.
-    fn wait_until(harness: &mut Harness<'_, CommanderApp>, condition: impl Fn(&Harness<'_, CommanderApp>) -> bool) {
+    pub(crate) fn wait_until(
+        harness: &mut Harness<'_, CommanderApp>,
+        condition: impl Fn(&Harness<'_, CommanderApp>) -> bool,
+    ) {
         let start = Instant::now();
         while !condition(harness) {
             assert!(start.elapsed() < PATIENCE, "it did not happen");
@@ -483,12 +523,12 @@ mod tests {
     }
 
     #[rstest]
-    #[case(Locale::EnUs, "About Commander", ["Version", "Author", "Licence", "Repository"])]
-    #[case(Locale::ItIt, "Informazioni su Commander", ["Versione", "Autore", "Licenza", "Repository"])]
+    #[case(Locale::EnUs, "About Commander", ["Version", "Author", "Licence", "Repository", "Train drawings"])]
+    #[case(Locale::ItIt, "Informazioni su Commander", ["Versione", "Autore", "Licenza", "Repository", "Disegni dei treni"])]
     fn it_should_show_the_information_about_the_application(
         #[case] locale: Locale,
         #[case] about: &str,
-        #[case] labels: [&str; 4],
+        #[case] labels: [&str; 5],
         #[values(Theme::Dark, Theme::Light)] theme: Theme,
     ) {
         let mut harness = window_with_theme(locale, theme);

@@ -4,6 +4,9 @@ use crate::localization::Localization;
 use crate::theme::{self, Palette};
 use eframe::egui::{Context, Frame, Grid, Id, Modal, RichText, Ui};
 
+/// Names, which are the same in every language.
+const DRAWINGS_CREDIT: &str = "Stagniweb, Rusty Shed (CC BY-SA 3.0)";
+const DRAWINGS_SOURCE: &str = "https://www.stagniweb.it/mm_jlist.htm";
 const WIDTH: f32 = 460.0;
 
 /// What the About dialog says about the application.
@@ -76,6 +79,11 @@ fn details(ui: &mut Ui, localization: &Localization, info: &AppInfo) {
 
         name(ui, "about-repository");
         ui.hyperlink(info.repository);
+        ui.end_row();
+
+        // The licence of the drawings asks for the credit.
+        name(ui, "about-drawings");
+        ui.hyperlink_to(DRAWINGS_CREDIT, DRAWINGS_SOURCE);
         ui.end_row();
     });
     ui.reset_style();
