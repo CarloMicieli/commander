@@ -5,11 +5,11 @@ use common::address::AccessoryAddress;
 use common::equipment::Equipment;
 use common::id::TurnoutId;
 use common::layout::{
-    Cell, Element, ElementId, GridSize, Heading, LabelStyle, Layer, Layout, LayoutError, Orientation, Piece, Rotation,
-    TrackKind, TurnoutKind,
+    Cell, ColumnSide, Element, ElementId, GridChange, GridSize, Heading, IssueKind, LabelStyle, Layer, Layout,
+    LayoutError, Orientation, Piece, Rotation, RowSide, TrackKind, TurnoutKind,
 };
 use common::name::{LabelText, LayoutName, TurnoutName};
-use common::signal::SignalKind;
+use common::signal::{SignalKind, SignalLights};
 use common::turnout::{Polarity, Turnout};
 use layout_editor::command::{EditCommand, EditError, Outcome};
 use layout_editor::history::{History, complete_equipment};
@@ -70,9 +70,10 @@ fn text() -> LabelText {
 
 fn rotation(piece: &Piece) -> u16 {
     match piece {
-        Piece::Signal { rotation, .. } | Piece::Track { rotation, .. } | Piece::Turnout { rotation, .. } => {
-            rotation.degrees()
-        }
+        Piece::Signal { rotation, .. }
+        | Piece::ThreeWay { rotation, .. }
+        | Piece::Track { rotation, .. }
+        | Piece::Turnout { rotation, .. } => rotation.degrees(),
         Piece::Block { .. } | Piece::Label { .. } | Piece::Platform { .. } => panic!("{piece:?} has no rotation"),
     }
 }
@@ -95,7 +96,7 @@ fn it_should_close_a_gap_between_two_tracks(mut editor: Editor) {
     let corner = Template::Track(TrackKind::TightCurve);
     let above = assert_ok!(editor.place(STRAIGHT, 2, 1));
     for _ in 0..2 {
-        assert_ok!(editor.run(EditCommand::Turn(above)));
+        assert_ok!(editor.run(EditCommand::Turn(above, Rotation::STEP_RIGHT)));
     }
 
     let id = assert_ok!(editor.place(corner, 2, 2));
@@ -146,7 +147,7 @@ fn it_should_not_replace_a_turnout_or_the_same_track(editor: Editor) {
 #[rstest]
 fn it_should_put_signals_and_blocks_only_on_a_track(editor: Editor) {
     let mut editor = editor.with_track();
-    let signal = Template::Signal(SignalKind::Main);
+    let signal = Template::Signal(SignalKind::Main, SignalLights::Two);
 
     for template in [signal, Template::Block] {
         assert_eq!(Err(EditError::Refused(Refusal::NoTrack)), editor.place(template, 1, 0));
@@ -179,11 +180,11 @@ fn it_should_shorten_a_label_at_the_edge(mut editor: Editor) {
 #[rstest]
 fn it_should_keep_a_signal_along_its_track(editor: Editor) {
     let mut editor = editor.with_track();
-    let id = assert_ok!(editor.place(Template::Signal(SignalKind::Main), 1, 2));
+    let id = assert_ok!(editor.place(Template::Signal(SignalKind::Main, SignalLights::Two), 1, 2));
 
-    assert_ok!(editor.run(EditCommand::Turn(id)));
+    assert_ok!(editor.run(EditCommand::Turn(id, Rotation::STEP_RIGHT)));
     assert_eq!(180, rotation(editor.piece(id)));
-    assert_ok!(editor.run(EditCommand::Turn(id)));
+    assert_ok!(editor.run(EditCommand::Turn(id, Rotation::STEP_RIGHT)));
     assert_eq!(0, rotation(editor.piece(id)));
 
     assert_ok!(editor.run(EditCommand::Move(id, Cell::new(4, 2))));
@@ -240,8 +241,14 @@ fn it_should_undo_and_redo_every_command(editor: Editor) {
     let mut states = vec![(editor.layout.clone(), editor.equipment.clone())];
     let commands = [
         EditCommand::SetTurnout(settings),
-        EditCommand::Turn(turnout),
-        EditCommand::Move(turnout, Cell::new(5, 4)),
+        EditCommand::Turn(turnout, Rotation::STEP_RIGHT),
+        EditCommand::Mirror(turnout),
+        EditCommand::Resize(GridChange {
+            columns_at: ColumnSide::Left,
+            rows_at: RowSide::Top,
+            size: assert_ok!(GridSize::new(10, 9)),
+        }),
+        EditCommand::Move(turnout, Cell::new(5, 8)),
         EditCommand::Change(label, changed),
         EditCommand::Rename(assert_ok!(LayoutName::new("Linea Faentina"))),
         EditCommand::Delete(turnout),
@@ -332,7 +339,7 @@ fn it_should_choose_the_direction_of_a_block_from_the_track(mut editor: Editor) 
     for row in 0..3 {
         let placed = assert_ok!(editor.place(STRAIGHT, 4, row));
         while rotation(editor.piece(placed)) != 90 {
-            assert_ok!(editor.run(EditCommand::Turn(placed)));
+            assert_ok!(editor.run(EditCommand::Turn(placed, Rotation::STEP_RIGHT)));
         }
     }
 
@@ -340,4 +347,115 @@ fn it_should_choose_the_direction_of_a_block_from_the_track(mut editor: Editor) 
 
     assert_eq!(Orientation::Vertical, editor.piece(id).span().orientation());
     assert_eq!(3, editor.piece(id).span().length());
+}
+
+#[rstest]
+fn it_should_turn_a_signal_to_the_left_along_its_track(editor: Editor) {
+    let mut editor = editor.with_track();
+    let id = assert_ok!(editor.place(Template::Signal(SignalKind::Main, SignalLights::Three), 1, 2));
+
+    for by in [Rotation::QUARTER_LEFT, Rotation::QUARTER_RIGHT] {
+        let before = rotation(editor.piece(id));
+        assert_ok!(editor.run(EditCommand::Turn(id, by)));
+        assert_eq!((before + 180) % 360, rotation(editor.piece(id)));
+    }
+}
+
+#[rstest]
+fn it_should_mirror_only_pieces_with_two_sides(mut editor: Editor) {
+    let turnout = assert_ok!(editor.place(Template::Turnout(TurnoutKind::Left), 2, 2));
+    let label = assert_ok!(editor.place(Template::Label(LabelStyle::Plain), 0, 0));
+
+    assert_ok!(editor.run(EditCommand::Mirror(turnout)));
+
+    assert_matches!(
+        editor.piece(turnout),
+        Piece::Turnout {
+            kind: TurnoutKind::Right,
+            ..
+        }
+    );
+    assert_eq!(Err(EditError::NothingToDo), editor.run(EditCommand::Mirror(label)));
+}
+
+#[rstest]
+fn it_should_refuse_to_trim_the_tiles_of_a_piece(editor: Editor) {
+    let mut editor = editor.with_track();
+    let trimmed = |columns_at, columns| {
+        EditCommand::Resize(GridChange {
+            columns_at,
+            rows_at: RowSide::Bottom,
+            size: assert_ok!(GridSize::new(columns, 5)),
+        })
+    };
+
+    assert_eq!(
+        Err(EditError::Refused(Refusal::Layout(LayoutError::OutsideGrid))),
+        editor.run(trimmed(ColumnSide::Right, 4))
+    );
+    assert_ok!(editor.run(trimmed(ColumnSide::Right, 5)));
+    assert_ok!(editor.run(trimmed(ColumnSide::Left, 4)));
+
+    assert!(editor.layout.element_at(Layer::Track, Cell::new(0, 2)).is_some());
+}
+
+#[rstest]
+fn it_should_give_two_motors_to_a_three_way_turnout_and_to_its_copy(mut editor: Editor) {
+    let id = assert_ok!(editor.place(Template::ThreeWay, 2, 2));
+    assert_eq!(2, editor.equipment.turnouts().count());
+
+    assert_ok!(editor.run(EditCommand::Copy(id)));
+
+    let mut names: Vec<_> = editor.equipment.turnouts().map(|known| known.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(vec!["T1", "T2", "T3", "T4"], names);
+}
+
+/// Returns the tiles of a ring with tight corners, and the headings where its track leaves them.
+fn ring(inset: u16, side: u16) -> Vec<(Cell, [Heading; 2])> {
+    let (low, high) = (inset, side - 1 - inset);
+    let mut tiles = vec![
+        (Cell::new(low, low), [Heading::East, Heading::South]),
+        (Cell::new(high, low), [Heading::South, Heading::West]),
+        (Cell::new(high, high), [Heading::West, Heading::North]),
+        (Cell::new(low, high), [Heading::North, Heading::East]),
+    ];
+    for along in low + 1..high {
+        tiles.extend([low, high].map(|row| (Cell::new(along, row), [Heading::East, Heading::West])));
+        tiles.extend([low, high].map(|column| (Cell::new(column, along), [Heading::North, Heading::South])));
+    }
+    tiles
+}
+
+#[rstest]
+fn it_should_draw_parallel_circles(editor: Editor) {
+    let size = assert_ok!(GridSize::new(10, 10));
+    let mut editor = Editor {
+        layout: Layout::new(assert_ok!(LayoutName::new("Test")), size),
+        ..editor
+    };
+
+    for (cell, wanted) in [0, 1, 2].into_iter().flat_map(|inset| ring(inset, 10)) {
+        let is_straight = wanted[0].opposite() == wanted[1];
+        let template = if is_straight {
+            STRAIGHT
+        } else {
+            Template::Track(TrackKind::TightCurve)
+        };
+        let id = assert_ok!(editor.place(template, cell.column, cell.row));
+        let mut turns = 0;
+        while !wanted.iter().all(|end| editor.piece(id).ends().contains(end)) {
+            assert_ok!(editor.run(EditCommand::Turn(id, Rotation::QUARTER_RIGHT)));
+            turns += 1;
+            assert!(turns < 4, "{cell:?} cannot have a track between {wanted:?}");
+        }
+    }
+
+    let open = editor
+        .layout
+        .issues(&editor.equipment)
+        .iter()
+        .filter(|issue| issue.kind == IssueKind::OpenTrack)
+        .count();
+    assert_eq!(0, open);
 }

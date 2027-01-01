@@ -3,13 +3,14 @@
 use claims::{assert_matches, assert_ok, assert_some};
 use common::address::AccessoryAddress;
 use common::equipment::Equipment;
-use common::layout::{Cell, Element, ElementId, GridSize, LabelStyle, Layer, Layout, Piece, TrackKind};
+use common::layout::{Cell, Element, ElementId, GridSize, LabelStyle, Layer, Layout, Piece, TrackKind, TurnoutKind};
 use common::name::LayoutName;
-use common::turnout::TurnoutPosition;
+use common::signal::{SignalKind, SignalLights};
+use common::turnout::{ThreeWayPosition, TurnoutPosition};
 use egui::accesskit::Role;
 use egui::{FontDefinitions, Key, Modifiers, PointerButton, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use layout::panel::{PanelAction, PanelView, Scene};
 use layout::texts::Texts;
 use layout::viewport::Viewport;
@@ -17,9 +18,9 @@ use layout_editor::editor::{Editor, EditorAction};
 use layout_editor::history::History;
 use pretty_assertions::assert_eq;
 
-/// The panel is between the toolbox and the settings, and has a margin around the grid.
+/// The panel is between the toolbox and the settings, below the toolbar, and has a margin around the grid.
 const PANEL: Rect = Rect {
-    min: pos2(240.0, 0.0),
+    min: pos2(240.0, 68.0),
     max: pos2(980.0, 720.0),
 };
 
@@ -46,8 +47,15 @@ struct Window {
     tests: Vec<PanelAction>,
 }
 
-/// Runs the actions as the application does.
+/// Opens the editor after the choice of the grid.
 fn open() -> Harness<'static, Window> {
+    let mut harness = open_new();
+    click_button(&mut harness, "editor-start");
+    harness
+}
+
+/// Opens the editor with an empty layout. Runs the actions as the application does.
+fn open_new() -> Harness<'static, Window> {
     let window = Window {
         editor: Editor::default(),
         equipment: Equipment::default(),
@@ -201,14 +209,14 @@ fn it_should_not_add_a_signal_without_a_track() {
     let mut harness = open();
     add(&mut harness, "piece-straight", 3, 2);
     harness
-        .get_by_role_and_label(Role::Button, "piece-signal-main")
+        .get_by_role_and_label(Role::Button, "piece-signal-main-2")
         .scroll_to_me();
     harness.run();
 
-    add(&mut harness, "piece-signal-main", 6, 5);
+    add(&mut harness, "piece-signal-main-2", 6, 5);
     assert_eq!(1, elements(&harness).len());
 
-    add(&mut harness, "piece-signal-main", 3, 2);
+    add(&mut harness, "piece-signal-main-2", 3, 2);
     assert_matches!(&selected(&harness).piece, Piece::Signal { .. });
 }
 
@@ -386,7 +394,7 @@ fn it_should_keep_the_text_when_the_piece_turns() {
 
     type_in(&mut harness, "editor-text", "Pistoia");
     let turn = harness
-        .get_by_role_and_label(Role::Button, "editor-turn")
+        .get_by_role_and_label(Role::Button, "editor-turn-right")
         .rect()
         .center();
     click(&mut harness, turn);
@@ -429,4 +437,157 @@ fn it_should_select_the_piece_of_an_issue() {
     click_button(&mut harness, "piece-straight: issue-open-track");
 
     assert_eq!(Cell::new(3, 2), selected(&harness).cell);
+}
+
+fn is_enabled(harness: &Harness<'_, Window>, key: &str) -> bool {
+    !harness
+        .get_by_role_and_label(Role::Button, key)
+        .accesskit_node()
+        .is_disabled()
+}
+
+#[test]
+fn it_should_ask_for_the_grid_before_drawing() {
+    let mut harness = open_new();
+    assert!(harness.query_by_label("editor-empty").is_none());
+
+    click_button(&mut harness, "editor-grid-medium 48 27");
+    click_button(&mut harness, "editor-start");
+
+    assert_eq!(assert_ok!(GridSize::new(48, 27)), harness.state().layout.grid());
+    assert!(harness.query_by_label("editor-start").is_none());
+}
+
+#[test]
+fn it_should_change_the_grid_only_when_every_piece_fits() {
+    let mut harness = open();
+    add(&mut harness, "piece-straight", 10, 2);
+    click(&mut harness, at(2, 6));
+    harness.get_by_label("editor-grid 12 8").click();
+    harness.run();
+    assert!(!is_enabled(&harness, "editor-grid-apply"));
+
+    let columns = |harness: &mut Harness<'_, Window>, value: &str| {
+        harness
+            .get_by_role_and_label(Role::SpinButton, "editor-grid-columns")
+            .click();
+        harness.run();
+        harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+        harness.event(egui::Event::Text(value.to_owned()));
+        harness.key_press(Key::Enter);
+        harness.run();
+    };
+    columns(&mut harness, "9");
+    harness.get_by_label("editor-grid-outside 1");
+    assert!(!is_enabled(&harness, "editor-grid-apply"));
+
+    click_button(&mut harness, "editor-grid-left");
+    click_button(&mut harness, "editor-grid-apply");
+
+    assert_eq!(assert_ok!(GridSize::new(9, 8)), harness.state().layout.grid());
+    assert_eq!(Cell::new(7, 2), elements(&harness)[0].cell);
+}
+
+#[test]
+fn it_should_enable_only_the_buttons_that_do_something() {
+    let mut harness = open();
+    let keys = ["editor-turn-left", "editor-turn-right", "editor-copy", "editor-delete"];
+    for key in keys.into_iter().chain(["editor-mirror", "editor-undo", "editor-redo"]) {
+        assert!(!is_enabled(&harness, key), "{key}");
+    }
+
+    add(&mut harness, "piece-straight", 3, 2);
+
+    for key in keys.into_iter().chain(["editor-undo"]) {
+        assert!(is_enabled(&harness, key), "{key}");
+    }
+    // The mirror image of a straight track is the same track.
+    for key in ["editor-mirror", "editor-redo"] {
+        assert!(!is_enabled(&harness, key), "{key}");
+    }
+}
+
+#[test]
+fn it_should_turn_mirror_copy_and_delete_from_the_toolbar() {
+    let mut harness = open();
+    add(&mut harness, "piece-turnout-left", 3, 2);
+    let rotation = |harness: &Harness<'_, Window>| match &selected(harness).piece {
+        Piece::Turnout { rotation, .. } => rotation.degrees(),
+        piece => panic!("{piece:?} is not a turnout"),
+    };
+
+    click_button(&mut harness, "editor-turn-left");
+    assert_eq!(270, rotation(&harness));
+    click_button(&mut harness, "editor-turn-right");
+    assert_eq!(0, rotation(&harness));
+    click_button(&mut harness, "editor-mirror");
+    assert_matches!(
+        &selected(&harness).piece,
+        Piece::Turnout {
+            kind: TurnoutKind::Right,
+            ..
+        }
+    );
+    click_button(&mut harness, "editor-copy");
+    assert_eq!(2, elements(&harness).len());
+    click_button(&mut harness, "editor-delete");
+    assert_eq!(1, elements(&harness).len());
+}
+
+#[test]
+fn it_should_change_the_lights_of_a_signal() {
+    let mut harness = open();
+    add(&mut harness, "piece-straight", 3, 2);
+    harness
+        .get_by_role_and_label(Role::Button, "piece-signal-main-2")
+        .scroll_to_me();
+    harness.run();
+    add(&mut harness, "piece-signal-main-2", 3, 2);
+
+    harness
+        .get_by_role_and_label(Role::ComboBox, "editor-signal-type")
+        .click();
+    harness.run();
+    let choices: Vec<_> = harness
+        .get_all_by_role_and_label(Role::Button, "piece-signal-main-3")
+        .collect();
+    // The last one is in the open list, above the toolbox.
+    assert_some!(choices.last()).click();
+    drop(choices);
+    harness.run();
+
+    assert_matches!(
+        &selected(&harness).piece,
+        Piece::Signal {
+            kind: SignalKind::Main,
+            lights: SignalLights::Three,
+            ..
+        }
+    );
+}
+
+#[test]
+fn it_should_save_both_addresses_of_a_three_way_turnout() {
+    let mut harness = open();
+    add(&mut harness, "piece-turnout-three-way", 3, 2);
+
+    for (route, address) in [("editor-route-left", "7"), ("editor-route-right", "8")] {
+        let field = format!("editor-field-of-route editor-address {route}");
+        type_in(&mut harness, &field, address);
+        harness.key_press(Key::Enter);
+        harness.run();
+    }
+    click_button(&mut harness, "editor-test-right");
+
+    let Piece::ThreeWay { left, right, .. } = selected(&harness).piece else {
+        panic!("the three-way turnout is not selected");
+    };
+    let address = |id| assert_some!(harness.state().equipment.turnout(id)).address;
+    assert_eq!(Some(assert_ok!(AccessoryAddress::new(7))), address(left));
+    assert_eq!(Some(assert_ok!(AccessoryAddress::new(8))), address(right));
+    let position = ThreeWayPosition::Right;
+    assert_eq!(
+        vec![PanelAction::MoveThreeWay { left, position, right }],
+        harness.state().tests
+    );
 }

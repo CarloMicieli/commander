@@ -9,7 +9,7 @@ use common::id::{SignalId, TurnoutId};
 use common::layout::{Cell, Element, GridSize, Layer, Layout, Piece};
 use common::signal::{SignalAspect, SignalState};
 use common::state::LayoutRuntimeState;
-use common::turnout::{TurnoutPosition, TurnoutState};
+use common::turnout::{ThreeWayPosition, ThreeWayState, TurnoutPosition, TurnoutState};
 use egui::{
     Align, Button, Key, Painter, PointerButton, Pos2, Rect, Response, Role, Sense, Ui, UiBuilder, WidgetInfo, vec2,
 };
@@ -37,6 +37,15 @@ pub struct Scene<'a> {
 pub enum PanelAction {
     /// Change the aspect of a signal.
     SetSignal(SignalId, SignalAspect),
+    /// Open a route of a three-way turnout.
+    MoveThreeWay {
+        /// The motor of the route to the left.
+        left: TurnoutId,
+        /// The route to open.
+        position: ThreeWayPosition,
+        /// The motor of the route to the right.
+        right: TurnoutId,
+    },
     /// Move a turnout.
     MoveTurnout(TurnoutId, TurnoutPosition),
 }
@@ -150,13 +159,34 @@ pub fn operate(ui: &Ui, canvas: &Canvas, scene: &Scene<'_>, texts: &dyn Texts) -
     for layer in [Layer::Track, Layer::Signal] {
         for element in scene.layout.elements().filter(|element| element.piece.layer() == layer) {
             let (rect, name, asked) = match &element.piece {
-                Piece::Signal { kind, rotation, signal } => {
+                Piece::Signal {
+                    kind, rotation, signal, ..
+                } => {
                     let current = state.signal(*signal);
                     let name = scene.equipment.signal(*signal).map(|known| known.name.to_string());
                     (
                         pieces::signal_rect(&canvas.transform, element.cell, *kind, *rotation),
                         describe(texts, "panel-signal", name, signal_state_key(current)),
                         PanelAction::SetSignal(*signal, current.next()),
+                    )
+                }
+                Piece::ThreeWay { left, right, .. } => {
+                    let current = state.three_way(*left, *right);
+                    let names: Vec<_> = element
+                        .piece
+                        .turnouts()
+                        .filter_map(|turnout| scene.equipment.turnout(turnout))
+                        .map(|known| known.name.as_str())
+                        .collect();
+                    let name = (!names.is_empty()).then(|| names.join(", "));
+                    (
+                        canvas.transform.rect(element.cell),
+                        describe(texts, "panel-turnout", name, three_way_state_key(current)),
+                        PanelAction::MoveThreeWay {
+                            left: *left,
+                            position: current.next(),
+                            right: *right,
+                        },
                     )
                 }
                 Piece::Turnout { turnout, .. } => {
@@ -197,6 +227,7 @@ pub fn element_at<'a>(layout: &'a Layout, transform: &Transform, point: Pos2) ->
         Piece::Block { .. }
         | Piece::Label { .. }
         | Piece::Platform { .. }
+        | Piece::ThreeWay { .. }
         | Piece::Track { .. }
         | Piece::Turnout { .. } => false,
     });
@@ -218,6 +249,16 @@ fn signal_state_key(state: SignalState) -> &'static str {
         _ if state.is_waiting() => "panel-state-waiting",
         Some(SignalAspect::Clear) => "panel-state-clear",
         Some(SignalAspect::Stop) => "panel-state-stop",
+        None => "panel-state-unknown",
+    }
+}
+
+fn three_way_state_key(state: ThreeWayState) -> &'static str {
+    match state.reported() {
+        _ if state.is_waiting() => "panel-state-waiting",
+        Some(ThreeWayPosition::Left) => "panel-state-left",
+        Some(ThreeWayPosition::Right) => "panel-state-right",
+        Some(ThreeWayPosition::Straight) => "panel-state-closed",
         None => "panel-state-unknown",
     }
 }

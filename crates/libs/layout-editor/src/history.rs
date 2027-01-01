@@ -33,6 +33,8 @@ impl<T> Swap<T> {
 #[derive(Debug, Clone)]
 enum Change {
     Elements(Swap<Vec<Element>>),
+    /// The whole diagram, because every piece can get another place.
+    Grid(Swap<Box<Layout>>),
     Name(Swap<LayoutName>),
     Signal(Swap<Signal>),
     Turnout(Swap<Turnout>),
@@ -42,6 +44,7 @@ impl Change {
     fn reversed(self) -> Self {
         match self {
             Self::Elements(swap) => Self::Elements(swap.reversed()),
+            Self::Grid(swap) => Self::Grid(swap.reversed()),
             Self::Name(swap) => Self::Name(swap.reversed()),
             Self::Signal(swap) => Self::Signal(swap.reversed()),
             Self::Turnout(swap) => Self::Turnout(swap.reversed()),
@@ -113,6 +116,14 @@ impl History {
                 after: Vec::new(),
                 before: vec![known(layout, id)?.clone()],
             }),
+            EditCommand::Mirror(id) => {
+                let before = known(layout, id)?.clone();
+                let after = Element {
+                    piece: before.piece.mirrored().ok_or(EditError::NothingToDo)?,
+                    ..before.clone()
+                };
+                replaced(before, after)
+            }
             EditCommand::Move(id, cell) => {
                 let before = known(layout, id)?.clone();
                 let after = accepted(placement::relocate(layout, &before, cell))?.element;
@@ -132,6 +143,14 @@ impl History {
                 after: name,
                 before: layout.name().clone(),
             }),
+            EditCommand::Resize(change) => {
+                let mut after = layout.clone();
+                after.resize(&change)?;
+                Change::Grid(Swap {
+                    after: Box::new(after),
+                    before: Box::new(layout.clone()),
+                })
+            }
             EditCommand::SetSignal(signal) => Change::Signal(Swap {
                 before: equipment.signal(signal.id).unwrap_or(&signal).clone(),
                 after: signal,
@@ -140,10 +159,10 @@ impl History {
                 before: equipment.turnout(turnout.id).unwrap_or(&turnout).clone(),
                 after: turnout,
             }),
-            EditCommand::Turn(id) => {
+            EditCommand::Turn(id, by) => {
                 let before = known(layout, id)?.clone();
                 let after = Element {
-                    piece: placement::turn(layout, &before),
+                    piece: placement::turn(layout, &before, by),
                     ..before.clone()
                 };
                 replaced(before, after)
@@ -169,41 +188,38 @@ impl History {
 pub fn complete_equipment(layout: &Layout, equipment: &mut Equipment) -> Outcome {
     let mut created = Outcome::default();
     for element in layout.elements() {
-        match element.piece {
-            Piece::Signal { signal: id, .. } if equipment.signal(id).is_none() => {
-                let used = equipment.signals().map(|known| known.name.as_str()).collect();
-                let Ok(name) = free_name("S", &used, SignalName::new) else {
-                    continue;
-                };
-                let signal = Signal {
-                    address: None,
-                    id,
-                    name,
-                    polarity: Polarity::Normal,
-                };
-                equipment.put_signal(signal.clone());
-                created.signals.push(signal);
+        if let Piece::Signal { signal: id, .. } = element.piece
+            && equipment.signal(id).is_none()
+        {
+            let used = equipment.signals().map(|known| known.name.as_str()).collect();
+            let Ok(name) = free_name("S", &used, SignalName::new) else {
+                continue;
+            };
+            let signal = Signal {
+                address: None,
+                id,
+                name,
+                polarity: Polarity::Normal,
+            };
+            equipment.put_signal(signal.clone());
+            created.signals.push(signal);
+        }
+        for id in element.piece.turnouts() {
+            if equipment.turnout(id).is_some() {
+                continue;
             }
-            Piece::Turnout { turnout: id, .. } if equipment.turnout(id).is_none() => {
-                let used = equipment.turnouts().map(|known| known.name.as_str()).collect();
-                let Ok(name) = free_name("T", &used, TurnoutName::new) else {
-                    continue;
-                };
-                let turnout = Turnout {
-                    address: None,
-                    id,
-                    name,
-                    polarity: Polarity::Normal,
-                };
-                equipment.put_turnout(turnout.clone());
-                created.turnouts.push(turnout);
-            }
-            Piece::Block { .. }
-            | Piece::Label { .. }
-            | Piece::Platform { .. }
-            | Piece::Signal { .. }
-            | Piece::Track { .. }
-            | Piece::Turnout { .. } => {}
+            let used = equipment.turnouts().map(|known| known.name.as_str()).collect();
+            let Ok(name) = free_name("T", &used, TurnoutName::new) else {
+                continue;
+            };
+            let turnout = Turnout {
+                address: None,
+                id,
+                name,
+                polarity: Polarity::Normal,
+            };
+            equipment.put_turnout(turnout.clone());
+            created.turnouts.push(turnout);
         }
     }
     created
@@ -265,6 +281,7 @@ fn apply(change: &Change, layout: &mut Layout, equipment: &mut Equipment) -> Res
             *layout = changed;
             outcome.selected = after.first().map(|element| element.id);
         }
+        Change::Grid(Swap { after, .. }) => layout.clone_from(after),
         Change::Name(Swap { after, .. }) => layout.rename(after.clone()),
         Change::Signal(Swap { after, .. }) => {
             equipment.put_signal(after.clone());
@@ -286,6 +303,7 @@ fn closest_free_place(layout: &Layout, original: &Element) -> Option<Element> {
     };
     match &mut copy.piece {
         Piece::Signal { signal, .. } => *signal = SignalId::random(),
+        Piece::ThreeWay { left, right, .. } => (*left, *right) = (TurnoutId::random(), TurnoutId::random()),
         Piece::Turnout { turnout, .. } => *turnout = TurnoutId::random(),
         Piece::Block { .. } | Piece::Label { .. } | Piece::Platform { .. } | Piece::Track { .. } => {}
     }

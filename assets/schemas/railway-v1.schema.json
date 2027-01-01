@@ -64,7 +64,7 @@
           "minimum": 0,
           "maximum": 199
         },
-        "type": { "enum": ["block", "label", "platform", "signal", "track", "turnout"] }
+        "type": { "enum": ["block", "label", "platform", "signal", "three-way", "track", "turnout"] }
       },
       "allOf": [
         {
@@ -82,6 +82,10 @@
         {
           "if": { "properties": { "type": { "const": "signal" } } },
           "then": { "$ref": "#/$defs/signal" }
+        },
+        {
+          "if": { "properties": { "type": { "const": "three-way" } } },
+          "then": { "$ref": "#/$defs/threeWay" }
         },
         {
           "if": { "properties": { "type": { "const": "track" } } },
@@ -130,11 +134,42 @@
       "required": ["kind", "rotation", "signal"],
       "properties": {
         "kind": { "enum": ["distant", "main", "main-right", "shunting"] },
+        "lights": {
+          "description": "How many lights it has. Without it, a shunting signal has 3 and the others have 2.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
         "rotation": {
           "description": "The direction of the trains that it is for: 0 is to the right.",
           "$ref": "#/$defs/rotation"
         },
         "signal": { "$ref": "#/$defs/reference" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "distant" } } },
+          "then": { "properties": { "lights": { "maximum": 2 } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "shunting" } } },
+          "then": { "properties": { "lights": { "const": 3 } } }
+        }
+      ]
+    },
+    "threeWay": {
+      "description": "A turnout with three routes and two motors, each with its own address.",
+      "required": ["left", "right", "rotation"],
+      "properties": {
+        "left": {
+          "description": "The turnout that opens the route to the left.",
+          "$ref": "#/$defs/reference"
+        },
+        "right": {
+          "description": "The turnout that opens the route to the right.",
+          "$ref": "#/$defs/reference"
+        },
+        "rotation": { "$ref": "#/$defs/rotation" }
       }
     },
     "track": {
@@ -149,7 +184,7 @@
       "description": "A track with moving parts and one address.",
       "required": ["kind", "rotation", "turnout"],
       "properties": {
-        "kind": { "enum": ["double-slip", "left", "right", "wye"] },
+        "kind": { "enum": ["curved-left", "curved-right", "double-slip", "left", "right", "wye"] },
         "rotation": { "$ref": "#/$defs/rotation" },
         "turnout": { "$ref": "#/$defs/reference" }
       }

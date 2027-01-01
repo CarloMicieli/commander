@@ -9,6 +9,9 @@ mod issue;
 mod piece;
 
 pub use document::{Element, ElementId, Layout, LayoutError};
-pub use grid::{Cell, GridError, GridSize, Heading, Orientation, Rotation, RotationError, Span, SpanError};
+pub use grid::{
+    Cell, ColumnSide, GridChange, GridError, GridSize, Heading, Orientation, Rotation, RotationError, RowSide, Span,
+    SpanError,
+};
 pub use issue::{Issue, IssueKind};
-pub use piece::{LabelStyle, Layer, Piece, Route, TrackKind, TurnoutKind};
+pub use piece::{LabelStyle, Layer, Piece, Route, TrackKind, TurnoutKind, three_way_route};

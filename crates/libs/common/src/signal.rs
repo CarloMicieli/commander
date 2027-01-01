@@ -22,6 +22,31 @@ pub enum SignalKind {
     Shunting,
 }
 
+impl SignalKind {
+    /// Returns the numbers of lights that a signal of this kind can have.
+    pub fn lights(self) -> &'static [SignalLights] {
+        match self {
+            // It is never red, so it has no third light.
+            Self::Distant => &[SignalLights::One, SignalLights::Two],
+            Self::Main | Self::MainRight => &[SignalLights::One, SignalLights::Two, SignalLights::Three],
+            Self::Shunting => &[SignalLights::Three],
+        }
+    }
+}
+
+/// How many lights a signal has.
+///
+/// The top one shows the aspect. The others are for aspects that need more than one address.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SignalLights {
+    /// One light.
+    One,
+    /// Two lights.
+    Two,
+    /// Three lights.
+    Three,
+}
+
 /// What a signal allows. The lights that show it depend on the [`SignalKind`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SignalAspect {

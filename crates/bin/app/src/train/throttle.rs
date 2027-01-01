@@ -9,6 +9,7 @@ use common::locomotive::Locomotive;
 use common::speed::{Direction, Speed};
 use common::state::{ConnectionState, EmergencyStop};
 use eframe::egui::{Align, Button, Frame, Layout, Margin, Panel, RichText, ScrollArea, Sense, Slider, Ui, vec2};
+use layout::icons::{ButtonState, Icon, stacked_button};
 use layout::rolling_stock::SymbolImages;
 
 const DRAWING_HEIGHT: f32 = 50.0;
@@ -70,14 +71,14 @@ fn controls(
     let state = snapshot.state.locomotive(train.id);
     let is_connected = snapshot.state.connection() == ConnectionState::Connected;
     let can_drive = is_connected && snapshot.state.emergency_stop() == EmergencyStop::Inactive;
-    let in_km = |speed: Speed| [("speed", train.top_speed.at(speed).to_string())];
+    let percentage = |speed: Speed| [("speed", speed.percentage().to_string())];
 
     ui.label(
-        RichText::new(texts.text_with("train-speed", &in_km(state.reported_speed()))).font(theme::semi_bold(38.0)),
+        RichText::new(texts.text_with("train-speed", &percentage(state.reported_speed()))).font(theme::semi_bold(38.0)),
     );
     // Always there, so that the controls below never move.
     ui.label(
-        RichText::new(texts.text_with("train-requested", &in_km(state.requested_speed())))
+        RichText::new(texts.text_with("train-requested", &percentage(state.requested_speed())))
             .small()
             .weak(),
     );
@@ -101,16 +102,17 @@ fn controls(
         let size = vec2(width, theme::CONTROL_HEIGHT);
         let direction = |ui: &mut Ui, direction: Direction| {
             let is_current = state.direction() == direction;
-            let button = Button::new(texts.text(direction_key(direction)))
-                .min_size(size)
-                .selected(is_current);
+            let icon = match direction {
+                Direction::Forward => Icon::Forward,
+                Direction::Reverse => Icon::Reverse,
+            };
+            let button = button_state(is_connected, is_current);
             // The same direction again would stop the train.
-            (ui.add_enabled(is_connected, button).clicked() && !is_current)
+            (stacked_button(ui, icon, &texts.text(direction_key(direction)), button, size).clicked() && !is_current)
                 .then_some(Operation::ChangeDirection(train.id, direction))
         };
         let reverse = direction(ui, Direction::Reverse);
-        let stop = ui
-            .add(Button::new(RichText::new(texts.text("train-stop")).strong()).min_size(size))
+        let stop = stacked_button(ui, Icon::Stop, &texts.text("train-stop"), ButtonState::Enabled, size)
             .clicked()
             .then_some(Operation::Drive(train.id, Speed::STOPPED));
         let forward = direction(ui, Direction::Forward);
@@ -125,22 +127,32 @@ fn controls(
         for (row, functions) in DecoderFunction::ALL.chunks(FUNCTIONS_IN_A_ROW).enumerate() {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = GAP;
-                // The longest names have little space.
-                ui.spacing_mut().button_padding.x = 2.0;
                 for (column, function) in functions.iter().enumerate() {
-                    let text = match row * FUNCTIONS_IN_A_ROW + column {
-                        0 => texts.text("train-lights"),
-                        number => format!("F{number}"),
-                    };
                     let is_on = state.function(*function) == FunctionState::On;
-                    let button = Button::new(text)
-                        .min_size(vec2(width, theme::CONTROL_HEIGHT))
-                        .selected(is_on);
-                    if ui.add_enabled(is_connected, button).clicked() {
+                    let size = vec2(width, theme::CONTROL_HEIGHT);
+                    let response = match row * FUNCTIONS_IN_A_ROW + column {
+                        0 => {
+                            let button = button_state(is_connected, is_on);
+                            stacked_button(ui, Icon::Lights, &texts.text("train-lights"), button, size)
+                        }
+                        number => {
+                            let button = Button::new(format!("F{number}")).min_size(size).selected(is_on);
+                            ui.add_enabled(is_connected, button)
+                        }
+                    };
+                    if response.clicked() {
                         actions.push(toggle(&snapshot.state, train.id, *function));
                     }
                 }
             });
         }
     });
+}
+
+fn button_state(is_enabled: bool, is_selected: bool) -> ButtonState {
+    match (is_enabled, is_selected) {
+        (false, _) => ButtonState::Disabled,
+        (true, false) => ButtonState::Enabled,
+        (true, true) => ButtonState::Selected,
+    }
 }

@@ -24,6 +24,85 @@ impl TurnoutPosition {
     }
 }
 
+/// The route of a three-way turnout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ThreeWayPosition {
+    /// Set for the route to the left.
+    Left,
+    /// Set for the route to the right.
+    Right,
+    /// Set for the straight route.
+    Straight,
+}
+
+impl ThreeWayPosition {
+    /// Every route, in the order in which the user goes through them.
+    pub const ALL: [Self; 3] = [Self::Straight, Self::Left, Self::Right];
+
+    /// Returns the positions of the left and of the right motor.
+    pub fn motors(self) -> (TurnoutPosition, TurnoutPosition) {
+        match self {
+            Self::Left => (TurnoutPosition::Thrown, TurnoutPosition::Closed),
+            Self::Right => (TurnoutPosition::Closed, TurnoutPosition::Thrown),
+            Self::Straight => (TurnoutPosition::Closed, TurnoutPosition::Closed),
+        }
+    }
+
+    /// Returns the route that the left and the right motor open together, or `None` when both are
+    /// thrown, which opens no route.
+    pub fn from_motors(left: TurnoutPosition, right: TurnoutPosition) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|position| position.motors() == (left, right))
+    }
+
+    /// Returns the next route.
+    pub fn next(self) -> Self {
+        match self {
+            Self::Left => Self::Right,
+            Self::Right => Self::Straight,
+            Self::Straight => Self::Left,
+        }
+    }
+}
+
+/// The runtime state of a three-way turnout, which follows from the one of its two motors.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct ThreeWayState {
+    /// The motor of the route to the left.
+    pub left: TurnoutState,
+    /// The motor of the route to the right.
+    pub right: TurnoutState,
+}
+
+impl ThreeWayState {
+    /// Returns the last route requested, or `None` when it is unknown.
+    pub fn commanded(&self) -> Option<ThreeWayPosition> {
+        ThreeWayPosition::from_motors(self.left.commanded()?, self.right.commanded()?)
+    }
+
+    /// Returns the last route that the command station reported.
+    pub fn reported(&self) -> Option<ThreeWayPosition> {
+        ThreeWayPosition::from_motors(self.left.reported()?, self.right.reported()?)
+    }
+
+    /// Whether a motor was told to move, and the command station did not confirm it yet.
+    pub fn is_waiting(&self) -> bool {
+        self.left.is_waiting() || self.right.is_waiting()
+    }
+
+    /// Returns the route to ask for when the user clicks the turnout, with the rules of
+    /// [`TurnoutState::next`].
+    pub fn next(&self) -> ThreeWayPosition {
+        let route = if self.is_waiting() {
+            self.commanded()
+        } else {
+            self.reported().map(ThreeWayPosition::next)
+        };
+        route.unwrap_or(ThreeWayPosition::Straight)
+    }
+}
+
 /// How the two states of an accessory correspond to the outputs of its address.
 ///
 /// This is the only place that knows about inverted wiring.
@@ -148,6 +227,57 @@ mod tests {
         #[case] expected: TurnoutPosition,
     ) {
         assert_eq!(expected, TurnoutState { commanded, reported }.next());
+    }
+
+    #[test]
+    fn it_should_go_through_the_three_routes() {
+        let mut state = ThreeWayState::default();
+        let mut routes = Vec::new();
+        for _ in 0..4 {
+            let route = state.next();
+            let (left, right) = route.motors();
+            state.left.report(left);
+            state.right.report(right);
+            assert_eq!(Some(route), state.reported());
+            routes.push(route);
+        }
+
+        use ThreeWayPosition::{Left, Right, Straight};
+        assert_eq!(vec![Straight, Left, Right, Straight], routes);
+    }
+
+    #[test]
+    fn it_should_ask_again_for_the_route_of_a_three_way_turnout_that_waits() {
+        let moving = TurnoutState {
+            commanded: Some(Thrown),
+            reported: Some(Closed),
+        };
+        let still = TurnoutState {
+            commanded: Some(Closed),
+            reported: Some(Closed),
+        };
+        let state = ThreeWayState {
+            left: moving,
+            right: still,
+        };
+
+        assert!(state.is_waiting());
+        assert_eq!(ThreeWayPosition::Left, state.next());
+    }
+
+    #[test]
+    fn it_should_return_to_the_straight_route_when_both_motors_are_thrown() {
+        let thrown = TurnoutState {
+            commanded: Some(Thrown),
+            reported: Some(Thrown),
+        };
+        let state = ThreeWayState {
+            left: thrown,
+            right: thrown,
+        };
+
+        assert_eq!(None, state.reported());
+        assert_eq!(ThreeWayPosition::Straight, state.next());
     }
 
     #[test]

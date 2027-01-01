@@ -6,7 +6,7 @@ use common::layout::{
     Cell, Element, ElementId, GridSize, LabelStyle, Layout, Orientation, Piece, Rotation, Span, TrackKind, TurnoutKind,
 };
 use common::name::{BlockName, LabelText, LayoutName, NameError, PlatformName};
-use common::signal::SignalKind;
+use common::signal::{SignalKind, SignalLights};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt::Display;
@@ -76,8 +76,15 @@ enum PieceDocument {
     },
     Signal {
         kind: SignalKindDocument,
+        /// The first files do not have it.
+        lights: Option<u8>,
         rotation: u16,
         signal: u64,
+    },
+    ThreeWay {
+        left: u64,
+        right: u64,
+        rotation: u16,
     },
     Track {
         kind: TrackKindDocument,
@@ -125,7 +132,29 @@ document_enum!(
     TrackKind,
     [BufferStop, Crossing, Curve, Straight, TightCurve]
 );
-document_enum!(TurnoutKindDocument, TurnoutKind, [DoubleSlip, Left, Right, Wye]);
+document_enum!(
+    TurnoutKindDocument,
+    TurnoutKind,
+    [CurvedLeft, CurvedRight, DoubleSlip, Left, Right, Wye]
+);
+
+fn lights_to_document(lights: SignalLights) -> u8 {
+    match lights {
+        SignalLights::One => 1,
+        SignalLights::Two => 2,
+        SignalLights::Three => 3,
+    }
+}
+
+/// Returns `None` when a signal of this kind cannot have so many lights.
+fn lights(kind: SignalKind, number: Option<u8>) -> Option<SignalLights> {
+    let number = number.unwrap_or(match kind {
+        SignalKind::Distant | SignalKind::Main | SignalKind::MainRight => 2,
+        SignalKind::Shunting => 3,
+    });
+    let mut allowed = kind.lights().iter().copied();
+    allowed.find(|lights| lights_to_document(*lights) == number)
+}
 
 impl From<&Layout> for Document {
     fn from(layout: &Layout) -> Self {
@@ -180,10 +209,21 @@ impl From<&Piece> for PieceDocument {
                 name: name.as_ref().map(ToString::to_string),
                 span: (*span).into(),
             },
-            Piece::Signal { kind, rotation, signal } => Self::Signal {
+            Piece::Signal {
+                kind,
+                lights,
+                rotation,
+                signal,
+            } => Self::Signal {
                 kind: (*kind).into(),
+                lights: Some(lights_to_document(*lights)),
                 rotation: rotation.degrees(),
                 signal: signal.value(),
+            },
+            Piece::ThreeWay { left, right, rotation } => Self::ThreeWay {
+                left: left.value(),
+                right: right.value(),
+                rotation: rotation.degrees(),
             },
             Piece::Track { kind, rotation } => Self::Track {
                 kind: (*kind).into(),
@@ -237,6 +277,7 @@ fn piece(piece: PieceDocument, path: &str) -> Result<Piece, RailwayFileError> {
     let rotation = |degrees| Rotation::from_degrees(degrees).map_err(|error| invalid(path, error));
     let span =
         |span: SpanDocument| Span::new(span.length, span.orientation.into()).map_err(|error| invalid(path, error));
+    let turnout_id = |id| TurnoutId::new(id).map_err(|error| invalid(path, error));
     let blank = |error: NameError| invalid(path, error);
     Ok(match piece {
         PieceDocument::Block { name, span: tiles } => Piece::Block {
@@ -258,12 +299,26 @@ fn piece(piece: PieceDocument, path: &str) -> Result<Piece, RailwayFileError> {
         },
         PieceDocument::Signal {
             kind,
+            lights: number,
             rotation: degrees,
             signal,
-        } => Piece::Signal {
-            kind: kind.into(),
+        } => {
+            let kind = kind.into();
+            Piece::Signal {
+                kind,
+                lights: lights(kind, number).ok_or_else(|| invalid(path, "wrong number of lights"))?,
+                rotation: rotation(degrees)?,
+                signal: SignalId::new(signal).map_err(|error| invalid(path, error))?,
+            }
+        }
+        PieceDocument::ThreeWay {
+            left,
+            right,
+            rotation: degrees,
+        } => Piece::ThreeWay {
+            left: turnout_id(left)?,
+            right: turnout_id(right)?,
             rotation: rotation(degrees)?,
-            signal: SignalId::new(signal).map_err(|error| invalid(path, error))?,
         },
         PieceDocument::Track {
             kind,
@@ -279,7 +334,7 @@ fn piece(piece: PieceDocument, path: &str) -> Result<Piece, RailwayFileError> {
         } => Piece::Turnout {
             kind: kind.into(),
             rotation: rotation(degrees)?,
-            turnout: TurnoutId::new(turnout).map_err(|error| invalid(path, error))?,
+            turnout: turnout_id(turnout)?,
         },
     })
 }

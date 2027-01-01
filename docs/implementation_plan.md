@@ -20,7 +20,7 @@ Each step is one pull request, based on the one before.
 | 10 | `layout-editor` | The toolbox with drag and drop, and the settings of the selected piece |
 | 11 | `layout` | The rolling stock symbols |
 | 12 | `app` | The core without a window: the simulator, the events and saving in the background |
-| 13 | `app` | The Drive and Build modes, Stop all, import and export |
+| 13 | `app` | The Drive and Editor modes, Stop all, import and export |
 | 14 | `app` | The train controller: train strip, throttle and functions |
 
 ## Choices
@@ -32,10 +32,10 @@ Each step is one pull request, based on the one before.
 
 ## Left for later
 
-- Three-way turnouts, which need two addresses, and uncouplers.
+- Uncouplers.
 - Detectors, occupied blocks, and placing a train on a block. Blocks can be drawn and named.
 - Drawing track freehand, and selecting several pieces.
 - Signal aspects beyond stop and clear, routes, shuttles and coupled locomotives.
 - The Program mode, and the Z21 driver.
-- Changing the size of the grid, which is 48 by 27 tiles for a new layout.
+- Signals with more aspects than stop and clear. The lights of a signal, from 1 to 3, are only its appearance.
 - Removing turnouts and signals from the database. They stay there after their piece is deleted, so that an undo finds them.

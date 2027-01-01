@@ -1,4 +1,4 @@
-use super::grid::{Cell, GridSize};
+use super::grid::{Cell, GridChange, GridSize};
 use super::piece::{Layer, Piece};
 use crate::name::LayoutName;
 use std::collections::BTreeMap;
@@ -50,7 +50,7 @@ pub enum LayoutError {
     /// The layout already has a piece with this identifier.
     #[error("there are two pieces with the identifier {0:?}")]
     RepeatedId(ElementId),
-    /// Another piece already shows the same turnout or signal.
+    /// Another piece already shows the same turnout or signal, or a piece shows it twice.
     #[error("the piece {0:?} already shows the same equipment")]
     RepeatedReference(ElementId),
     /// The layout has no piece with this identifier.
@@ -81,6 +81,29 @@ impl Layout {
     /// Returns the size of the grid.
     pub fn grid(&self) -> GridSize {
         self.grid
+    }
+
+    /// Returns the pieces that would not be entirely on the grid after `change`.
+    pub fn outside(&self, change: &GridChange) -> impl Iterator<Item = ElementId> {
+        self.elements().filter_map(|element| {
+            let is_inside = element.cells().all(|cell| change.moved(self.grid, cell).is_some());
+            (!is_inside).then_some(element.id)
+        })
+    }
+
+    /// Adds or removes columns and rows.
+    ///
+    /// # Errors
+    /// Returns an error when a piece would be outside the grid. The layout does not change then.
+    pub fn resize(&mut self, change: &GridChange) -> Result<(), LayoutError> {
+        if self.outside(change).next().is_some() {
+            return Err(LayoutError::OutsideGrid);
+        }
+        for element in self.elements.values_mut() {
+            element.cell = change.moved(self.grid, element.cell).ok_or(LayoutError::OutsideGrid)?;
+        }
+        self.grid = change.size;
+        Ok(())
     }
 
     /// Returns the name.
@@ -128,6 +151,11 @@ impl Layout {
     pub fn check(&self, element: &Element) -> Result<(), LayoutError> {
         if !element.cells().all(|cell| self.grid.contains(cell)) {
             return Err(LayoutError::OutsideGrid);
+        }
+        if let Piece::ThreeWay { left, right, .. } = &element.piece
+            && left == right
+        {
+            return Err(LayoutError::RepeatedReference(element.id));
         }
         let layer = element.piece.layer();
         for other in self.elements().filter(|other| other.id != element.id) {
@@ -181,7 +209,8 @@ impl Layout {
 fn shows_same_equipment(first: &Piece, second: &Piece) -> bool {
     match (first, second) {
         (Piece::Signal { signal: first, .. }, Piece::Signal { signal: second, .. }) => first == second,
-        (Piece::Turnout { turnout: first, .. }, Piece::Turnout { turnout: second, .. }) => first == second,
-        _ => false,
+        _ => first
+            .turnouts()
+            .any(|turnout| second.turnouts().any(|other| turnout == other)),
     }
 }

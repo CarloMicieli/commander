@@ -6,27 +6,49 @@
 use crate::colors::{DiagramColors, fixed};
 use crate::sign;
 use crate::viewport::Transform;
-use common::layout::{Cell, Element, Heading, Orientation, Piece, Rotation, Route, TrackKind, TurnoutKind};
-use common::signal::{SignalAspect, SignalKind, SignalState};
+use common::layout::{Cell, Element, Heading, Orientation, Piece, Rotation, Route, TrackKind, three_way_route};
+use common::signal::{SignalAspect, SignalKind, SignalLights, SignalState};
 use common::state::LayoutRuntimeState;
-use common::turnout::{TurnoutPosition, TurnoutState};
+use common::turnout::{ThreeWayPosition, ThreeWayState, TurnoutPosition, TurnoutState};
 use egui::{Color32, CornerRadius, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, vec2};
 
 /// Line widths and sizes, as fractions of a tile.
 const DASH: f32 = 0.15;
 const DASH_GAP: f32 = 0.1;
 const INACTIVE_WIDTH: f32 = 0.093;
-const LIGHT_RADIUS: f32 = 0.115;
-const PLATE_RADIUS: f32 = 0.205;
 const TRACK_WIDTH: f32 = 0.15;
 
 const CURVE_SEGMENTS: u8 = 12;
 
 /// The middle of a signal, with the trains going to the right of a tile with side 1.
 const SIGNAL_CENTER: Vec2 = vec2(0.58, 0.02);
-/// The light furthest from the foot is the top one of the real signal.
-const SIGNAL_TOP_LIGHT: Vec2 = vec2(0.80, 0.02);
-const SIGNAL_LOW_LIGHT: Vec2 = vec2(0.36, 0.02);
+/// The lights of a signal, which always fit beside one tile.
+struct Lights {
+    light_radius: f32,
+    /// The distances from the left of the tile. The last one is the furthest from the foot, which is
+    /// the top light of the real signal.
+    places: &'static [f32],
+    plate_radius: f32,
+}
+
+impl Lights {
+    fn of(lights: SignalLights) -> Self {
+        let large = |places| Self {
+            light_radius: 0.115,
+            places,
+            plate_radius: 0.205,
+        };
+        match lights {
+            SignalLights::One => large(&[0.5]),
+            SignalLights::Two => large(&[0.36, 0.80]),
+            SignalLights::Three => Self {
+                light_radius: 0.095,
+                places: &[0.23, 0.535, 0.84],
+                plate_radius: 0.15,
+            },
+        }
+    }
+}
 
 /// Draws one piece.
 ///
@@ -88,12 +110,26 @@ pub fn paint(
                 );
             }
         }
-        Piece::Signal { kind, rotation, signal } => {
+        Piece::Signal {
+            kind,
+            lights,
+            rotation,
+            signal,
+        } => {
             let state = match state {
                 Some(state) => Shown::of_signal(state.signal(*signal)),
                 None => Shown::Confirmed(SignalAspect::Stop),
             };
-            paint_signal(painter, transform, cell, *kind, *rotation, state, colors);
+            let frame = SignalFrame::new(transform, cell, *kind, *rotation);
+            paint_signal(painter, &frame, *kind, *lights, state, colors);
+        }
+        Piece::ThreeWay { left, right, rotation } => {
+            let state = match state {
+                Some(state) => Shown::of_three_way(state.three_way(*left, *right)),
+                None => Shown::Confirmed(ThreeWayPosition::Straight),
+            };
+            let open = state.map(|position| vec![three_way_route(position).turned(*rotation)]);
+            paint_turnout(painter, transform.rect(cell), &element.piece.routes(), &open, colors);
         }
         Piece::Track { kind, rotation } => paint_track(painter, transform, cell, *kind, *rotation, colors),
         Piece::Turnout {
@@ -105,7 +141,11 @@ pub fn paint(
                 Some(state) => Shown::of_turnout(state.turnout(*turnout)),
                 None => Shown::Confirmed(TurnoutPosition::Closed),
             };
-            paint_turnout(painter, transform, cell, *kind, *rotation, state, colors);
+            let open = state.map(|position| {
+                let routes = kind.routes(position).iter();
+                routes.map(|route| route.turned(*rotation)).collect()
+            });
+            paint_turnout(painter, transform.rect(cell), &element.piece.routes(), &open, colors);
         }
     }
 }
@@ -127,6 +167,16 @@ enum Shown<T> {
     Waiting(T),
 }
 
+impl<T> Shown<T> {
+    fn map<U>(self, change: impl FnOnce(T) -> U) -> Shown<U> {
+        match self {
+            Self::Confirmed(value) => Shown::Confirmed(change(value)),
+            Self::Unknown => Shown::Unknown,
+            Self::Waiting(value) => Shown::Waiting(change(value)),
+        }
+    }
+}
+
 impl Shown<SignalAspect> {
     fn of_signal(state: SignalState) -> Self {
         match (state.commanded(), state.confirmed()) {
@@ -144,6 +194,17 @@ impl Shown<TurnoutPosition> {
             (_, Some(position)) => Self::Confirmed(position),
             _ => Self::Unknown,
         }
+    }
+}
+
+impl Shown<ThreeWayPosition> {
+    fn of_three_way(state: ThreeWayState) -> Self {
+        let (shown, as_shown): (_, fn(_) -> _) = if state.is_waiting() {
+            (state.commanded(), Self::Waiting)
+        } else {
+            (state.reported(), Self::Confirmed)
+        };
+        shown.map_or(Self::Unknown, as_shown)
     }
 }
 
@@ -214,32 +275,21 @@ fn paint_track(
     }
 }
 
-fn paint_turnout(
-    painter: &Painter,
-    transform: &Transform,
-    cell: Cell,
-    kind: TurnoutKind,
-    rotation: Rotation,
-    state: Shown<TurnoutPosition>,
-    colors: &DiagramColors,
-) {
-    let rect = transform.rect(cell);
-    let routes = |position| kind.routes(position).iter().map(|route| route.turned(rotation));
-    for position in [TurnoutPosition::Closed, TurnoutPosition::Thrown] {
-        for route in routes(position) {
-            paint_route(painter, rect, route, INACTIVE_WIDTH, colors.track_inactive);
-        }
+/// Draws all the routes of a turnout, and above them the ones that a train can follow.
+fn paint_turnout(painter: &Painter, rect: Rect, all: &[Route], open: &Shown<Vec<Route>>, colors: &DiagramColors) {
+    for route in all.iter().copied() {
+        paint_route(painter, rect, route, INACTIVE_WIDTH, colors.track_inactive);
     }
-    match state {
-        Shown::Confirmed(position) => {
-            for route in routes(position) {
+    match open {
+        Shown::Confirmed(routes) => {
+            for route in routes.iter().copied() {
                 paint_route(painter, rect, route, TRACK_WIDTH, colors.track);
             }
         }
         Shown::Unknown => {}
-        Shown::Waiting(position) => {
+        Shown::Waiting(routes) => {
             let side = rect.width();
-            for route in routes(position) {
+            for route in routes.iter().copied() {
                 painter.extend(Shape::dashed_line(
                     &route_points(rect, route),
                     Stroke::new(TRACK_WIDTH * side, colors.waiting),
@@ -285,15 +335,13 @@ impl SignalFrame {
 
 fn paint_signal(
     painter: &Painter,
-    transform: &Transform,
-    cell: Cell,
+    frame: &SignalFrame,
     kind: SignalKind,
-    rotation: Rotation,
+    lights: SignalLights,
     state: Shown<SignalAspect>,
     colors: &DiagramColors,
 ) {
-    let tile = transform.tile();
-    let frame = SignalFrame::new(transform, cell, kind, rotation);
+    let tile = frame.forward.length();
     let (aspect, border) = match state {
         Shown::Confirmed(aspect) => (Some(aspect), fixed::PLATE_BORDER),
         Shown::Unknown => (None, fixed::PLATE_BORDER),
@@ -305,7 +353,13 @@ fn paint_signal(
         return paint_shunting_signal(painter, frame.point(SIGNAL_CENTER), tile, aspect, border);
     }
 
-    let mast = [frame.point(vec2(0.02, 0.02)), frame.point(vec2(0.2, 0.02))];
+    let Lights {
+        light_radius,
+        places,
+        plate_radius,
+    } = Lights::of(lights);
+    let plates_start = places.first().map_or(0.2, |first| first - plate_radius + 0.045);
+    let mast = [frame.point(vec2(0.02, 0.02)), frame.point(vec2(plates_start, 0.02))];
     if kind == SignalKind::Distant {
         // The black and white stripes of the real mast.
         painter.line_segment(mast, Stroke::new(tile * 0.13, fixed::PLATE));
@@ -327,21 +381,24 @@ fn paint_signal(
         (SignalKind::Distant, Some(SignalAspect::Stop)) => fixed::LIGHT_YELLOW,
         (_, Some(SignalAspect::Stop)) => fixed::LIGHT_RED,
     };
-    for (position, color) in [(SIGNAL_LOW_LIGHT, fixed::LIGHT_OFF), (SIGNAL_TOP_LIGHT, light)] {
+    for (index, place) in places.iter().enumerate() {
+        let is_top = index + 1 == places.len();
+        let color = if is_top { light } else { fixed::LIGHT_OFF };
+        let position = vec2(*place, SIGNAL_CENTER.y);
         let center = frame.point(position);
         if kind == SignalKind::MainRight {
             let corners = [
-                vec2(-PLATE_RADIUS, -PLATE_RADIUS),
-                vec2(PLATE_RADIUS, -PLATE_RADIUS),
-                vec2(PLATE_RADIUS, PLATE_RADIUS),
-                vec2(-PLATE_RADIUS, PLATE_RADIUS),
+                vec2(-plate_radius, -plate_radius),
+                vec2(plate_radius, -plate_radius),
+                vec2(plate_radius, plate_radius),
+                vec2(-plate_radius, plate_radius),
             ];
             let plate = corners.map(|corner| frame.point(position + corner)).to_vec();
             painter.add(Shape::convex_polygon(plate, fixed::PLATE, border));
         } else {
-            painter.circle(center, PLATE_RADIUS * tile, fixed::PLATE, border);
+            painter.circle(center, plate_radius * tile, fixed::PLATE, border);
         }
-        painter.circle_filled(center, LIGHT_RADIUS * tile, color);
+        painter.circle_filled(center, light_radius * tile, color);
     }
 }
 
@@ -417,6 +474,24 @@ mod tests {
         let points = route_points(TILE, route);
 
         assert_eq!((Some(&start), Some(&end)), (points.first(), points.last()));
+    }
+
+    #[rstest]
+    #[case(SignalLights::One, 1)]
+    #[case(SignalLights::Two, 2)]
+    #[case(SignalLights::Three, 3)]
+    fn it_should_fit_the_lights_beside_one_tile(#[case] lights: SignalLights, #[case] count: usize) {
+        let Lights {
+            places, plate_radius, ..
+        } = Lights::of(lights);
+
+        assert_eq!(count, places.len());
+        for place in places {
+            assert!(place - plate_radius > 0.0 && place + plate_radius < 1.01);
+        }
+        for pair in places.windows(2) {
+            assert_le!(plate_radius * 2.0, pair[1] - pair[0]);
+        }
     }
 
     #[rstest]

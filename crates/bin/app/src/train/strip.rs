@@ -63,7 +63,7 @@ fn card(
     let state = snapshot.state.locomotive(train.id);
     let speed = texts.text_with(
         "train-speed",
-        &[("speed", train.top_speed.at(state.reported_speed()).to_string())],
+        &[("speed", state.reported_speed().percentage().to_string())],
     );
     let direction = texts.text(direction_key(state.direction()));
     let name = train.name.to_string();

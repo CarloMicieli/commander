@@ -25,7 +25,7 @@ const CONFIRMATION_WIDTH: f32 = 420.0;
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     /// Draw the layout.
-    Build,
+    Editor,
     /// Run the trains.
     #[default]
     Drive,
@@ -91,7 +91,7 @@ impl CommanderApp {
             self.answer(action);
         }
         match self.mode {
-            Mode::Build => self.build(ui, &snapshot),
+            Mode::Editor => self.draw(ui, &snapshot),
             Mode::Drive => self.drive(ui, &snapshot),
         }
 
@@ -168,7 +168,7 @@ impl CommanderApp {
             self.control.perform(operation(action));
         }
         if wants_to_build {
-            self.mode = Mode::Build;
+            self.mode = Mode::Editor;
         }
         for action in from_trains {
             self.control_train(action, snapshot);
@@ -198,7 +198,7 @@ impl CommanderApp {
         }
     }
 
-    fn build(&mut self, ui: &mut Ui, snapshot: &Snapshot) {
+    fn draw(&mut self, ui: &mut Ui, snapshot: &Snapshot) {
         let Some(layout) = &self.layout else {
             return loading(ui, &self.localization);
         };
@@ -238,7 +238,7 @@ impl CommanderApp {
     }
 
     fn change_mode(&mut self, mode: Mode) {
-        if let Some(command) = self.editor.finish() {
+        for command in self.editor.finish() {
             self.edit(command);
         }
         self.mode = mode;
@@ -334,7 +334,7 @@ impl eframe::App for CommanderApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-        if let Some(command) = self.editor.finish() {
+        for command in self.editor.finish() {
             self.edit(command);
         }
         self.control.shutdown();
@@ -343,6 +343,7 @@ impl eframe::App for CommanderApp {
 
 fn operation(action: PanelAction) -> Operation {
     match action {
+        PanelAction::MoveThreeWay { left, position, right } => Operation::MoveThreeWay(left, right, position),
         PanelAction::MoveTurnout(id, position) => Operation::MoveTurnout(id, position),
         PanelAction::SetSignal(id, aspect) => Operation::SetSignal(id, aspect),
     }
@@ -602,7 +603,7 @@ pub(crate) mod tests {
 
     #[rstest]
     #[case(Key::Escape, "Drive")]
-    #[case(Key::Escape, "Build")]
+    #[case(Key::Escape, "Editor")]
     #[case(Key::Space, "Drive")]
     fn it_should_stop_every_train_with_the_keyboard(#[case] key: Key, #[case] mode: &str) {
         let mut harness = window(Locale::EnUs);
@@ -619,7 +620,7 @@ pub(crate) mod tests {
     #[test]
     fn it_should_stop_with_the_space_bar_and_not_press_the_focused_button() {
         let mut harness = window(Locale::EnUs);
-        harness.get_by_label("Build").focus();
+        harness.get_by_label("Editor").focus();
         harness.run();
 
         harness.key_press(Key::Space);
@@ -630,18 +631,14 @@ pub(crate) mod tests {
     }
 
     #[rstest]
-    #[case(Locale::EnUs, "Build", "Stop all")]
-    #[case(Locale::ItIt, "Costruisci", "Ferma tutto")]
-    fn it_should_have_the_stop_button_in_the_same_place_in_every_mode(
-        #[case] locale: Locale,
-        #[case] build: &str,
-        #[case] stop: &str,
-    ) {
+    #[case(Locale::EnUs, "Stop all")]
+    #[case(Locale::ItIt, "Ferma tutto")]
+    fn it_should_have_the_stop_button_in_the_same_place_in_every_mode(#[case] locale: Locale, #[case] stop: &str) {
         let mut harness = window(locale);
         let place = harness.get_by_label(stop).rect();
         assert!(place.width() >= 100.0 && place.right() < 1024.0);
 
-        click(&mut harness, build);
+        click(&mut harness, "Editor");
         assert_eq!(place, harness.get_by_label(stop).rect());
 
         click(&mut harness, stop);
@@ -651,7 +648,7 @@ pub(crate) mod tests {
     #[test]
     fn it_should_not_react_to_the_space_bar_while_drawing() {
         let mut harness = window(Locale::EnUs);
-        click(&mut harness, "Build");
+        click(&mut harness, "Editor");
 
         harness.key_press(Key::Space);
         harness.run();
@@ -746,7 +743,7 @@ pub(crate) mod tests {
 
         click(&mut harness, "Draw the layout");
 
-        assert_eq!(Mode::Build, harness.state().mode);
+        assert_eq!(Mode::Editor, harness.state().mode);
         harness.get_by_label("Left turnout");
     }
 
@@ -755,7 +752,7 @@ pub(crate) mod tests {
         let (mut harness, messages) = window_with_messages(Locale::EnUs, Theme::Light);
         assert_ok!(messages.send(Message::Imported(Box::new(layout_with(turnout())))));
         harness.run();
-        click(&mut harness, "Build");
+        click(&mut harness, "Editor");
         click(&mut harness, "T1: no address");
         let address = harness.get_by_role_and_label(eframe::egui::accesskit::Role::TextInput, "Address");
         address.focus();
@@ -774,15 +771,14 @@ pub(crate) mod tests {
 
     #[rstest]
     fn it_should_show_both_modes_in_every_language_and_theme(
-        #[values((Locale::EnUs, "Build"), (Locale::ItIt, "Costruisci"))] language: (Locale, &str),
+        #[values(Locale::EnUs, Locale::ItIt)] locale: Locale,
         #[values(Theme::Dark, Theme::Light)] theme: Theme,
     ) {
-        let (locale, build) = language;
         let mut harness = window_with_theme(locale, theme);
         assert_matches!(&harness.state().layout, Some(_));
 
-        click(&mut harness, build);
+        click(&mut harness, "Editor");
 
-        assert_eq!(Mode::Build, harness.state().mode);
+        assert_eq!(Mode::Editor, harness.state().mode);
     }
 }

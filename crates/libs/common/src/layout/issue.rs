@@ -47,7 +47,8 @@ impl Layout {
         let mut uses: HashMap<AccessoryAddress, usize> = HashMap::new();
         for address in self
             .elements()
-            .filter_map(|element| reference(element, equipment)?.address())
+            .flat_map(|element| references(element, equipment))
+            .filter_map(|reference| reference.address())
         {
             *uses.entry(address).or_default() += 1;
         }
@@ -55,18 +56,24 @@ impl Layout {
         let mut issues = Vec::new();
         for element in self.elements() {
             let mut add = |kind| {
-                issues.push(Issue {
+                let issue = Issue {
                     element: element.id,
                     kind,
-                });
-            };
-            match reference(element, equipment) {
-                Some(Reference::Unknown) => add(IssueKind::UnknownReference),
-                Some(Reference::WithoutAddress) => add(IssueKind::MissingAddress),
-                Some(Reference::WithAddress(address)) if uses.get(&address).is_some_and(|count| *count > 1) => {
-                    add(IssueKind::DuplicateAddress(address));
+                };
+                // The two motors of a three-way turnout can miss the same thing.
+                if !issues.contains(&issue) {
+                    issues.push(issue);
                 }
-                Some(Reference::WithAddress(_)) | None => {}
+            };
+            for reference in references(element, equipment) {
+                match reference {
+                    Reference::Unknown => add(IssueKind::UnknownReference),
+                    Reference::WithoutAddress => add(IssueKind::MissingAddress),
+                    Reference::WithAddress(address) if uses.get(&address).is_some_and(|count| *count > 1) => {
+                        add(IssueKind::DuplicateAddress(address));
+                    }
+                    Reference::WithAddress(_) => {}
+                }
             }
             match &element.piece {
                 Piece::Block { span, .. } => {
@@ -85,7 +92,7 @@ impl Layout {
                         add(IssueKind::SignalOffTrack);
                     }
                 }
-                Piece::Track { .. } | Piece::Turnout { .. } => {
+                Piece::ThreeWay { .. } | Piece::Track { .. } | Piece::Turnout { .. } => {
                     let is_open = |end: &Heading| !has_end(element.cell.neighbour(*end), end.opposite());
                     if element.piece.ends().iter().any(is_open) {
                         add(IssueKind::OpenTrack);
@@ -114,16 +121,19 @@ impl Reference {
     }
 }
 
-/// Returns `None` when the piece does not refer to any equipment.
-fn reference(element: &Element, equipment: &Equipment) -> Option<Reference> {
-    let address = match &element.piece {
-        Piece::Signal { signal, .. } => equipment.signal(*signal).map(|known| known.address),
-        Piece::Turnout { turnout, .. } => equipment.turnout(*turnout).map(|known| known.address),
-        Piece::Block { .. } | Piece::Label { .. } | Piece::Platform { .. } | Piece::Track { .. } => return None,
-    };
-    Some(match address {
+/// Returns one reference for each turnout and signal that the piece shows.
+fn references(element: &Element, equipment: &Equipment) -> Vec<Reference> {
+    let of = |address: Option<Option<AccessoryAddress>>| match address {
         Some(Some(address)) => Reference::WithAddress(address),
         Some(None) => Reference::WithoutAddress,
         None => Reference::Unknown,
-    })
+    };
+    if let Piece::Signal { signal, .. } = &element.piece {
+        return vec![of(equipment.signal(*signal).map(|known| known.address))];
+    }
+    element
+        .piece
+        .turnouts()
+        .map(|turnout| of(equipment.turnout(turnout).map(|known| known.address)))
+        .collect()
 }

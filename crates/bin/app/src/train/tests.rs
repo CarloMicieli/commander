@@ -116,7 +116,7 @@ fn it_should_not_go_beyond_the_limits_of_the_speed() {
 
     assert_eq!(Speed::FULL, state(&harness, first).requested_speed());
     wait_until(&mut harness, |harness| {
-        harness.query_all_by_label("150 km/h").next().is_some()
+        harness.query_all_by_label("100%").next().is_some()
     });
 }
 

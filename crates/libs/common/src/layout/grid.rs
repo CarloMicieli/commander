@@ -32,6 +32,11 @@ impl Heading {
         self.turned(Rotation::HALF)
     }
 
+    /// Returns the heading as a mirror beside the diagram shows it: the east becomes the west.
+    pub fn mirrored(self) -> Self {
+        Self::ALL[(Self::ALL.len() + Self::West as usize - self as usize) % Self::ALL.len()]
+    }
+
     /// Returns the heading after a clockwise rotation.
     pub fn turned(self, rotation: Rotation) -> Self {
         Self::ALL[(self as usize + usize::from(rotation.0)) % Self::ALL.len()]
@@ -66,6 +71,14 @@ impl Rotation {
     pub const HALF: Self = Self(4);
     /// No rotation.
     pub const NONE: Self = Self(0);
+    /// A quarter of a turn to the left.
+    pub const QUARTER_LEFT: Self = Self(6);
+    /// A quarter of a turn to the right.
+    pub const QUARTER_RIGHT: Self = Self(2);
+    /// The smallest turn to the left.
+    pub const STEP_LEFT: Self = Self(7);
+    /// The smallest turn to the right.
+    pub const STEP_RIGHT: Self = Self(1);
 
     const STEP: u16 = 45;
     const STEPS: u8 = 8;
@@ -94,7 +107,17 @@ impl Rotation {
 
     /// Returns the rotation after one more step.
     pub fn next(self) -> Self {
-        Self((self.0 + 1) % Self::STEPS)
+        self.turned(Self::STEP_RIGHT)
+    }
+
+    /// Returns the two rotations together.
+    pub fn turned(self, by: Self) -> Self {
+        Self((self.0 + by.0) % Self::STEPS)
+    }
+
+    /// Whether turning to the left is the shorter way.
+    pub fn is_to_the_left(self) -> bool {
+        self > Self::HALF
     }
 }
 
@@ -152,6 +175,54 @@ impl Default for GridSize {
     /// The size of a new diagram. It has the proportions of a wide screen.
     fn default() -> Self {
         Self { columns: 48, rows: 27 }
+    }
+}
+
+/// The side where a grid gets or loses columns.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ColumnSide {
+    /// Before the first column. Every piece moves with its column.
+    Left,
+    /// After the last column.
+    #[default]
+    Right,
+}
+
+/// The side where a grid gets or loses rows.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RowSide {
+    /// After the last row.
+    #[default]
+    Bottom,
+    /// Before the first row. Every piece moves with its row.
+    Top,
+}
+
+/// A new size for a grid, and the sides that change to reach it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GridChange {
+    /// Where the columns are added or removed.
+    pub columns_at: ColumnSide,
+    /// Where the rows are added or removed.
+    pub rows_at: RowSide,
+    /// The new size.
+    pub size: GridSize,
+}
+
+impl GridChange {
+    /// Returns the place of a tile after the change, or `None` when its column or its row is
+    /// removed.
+    pub fn moved(&self, from: GridSize, cell: Cell) -> Option<Cell> {
+        let at = |place: u16, before: u16, after: u16| (place + after).checked_sub(before);
+        let column = match self.columns_at {
+            ColumnSide::Left => at(cell.column, from.columns, self.size.columns)?,
+            ColumnSide::Right => cell.column,
+        };
+        let row = match self.rows_at {
+            RowSide::Bottom => cell.row,
+            RowSide::Top => at(cell.row, from.rows, self.size.rows)?,
+        };
+        Some(Cell::new(column, row)).filter(|cell| self.size.contains(*cell))
     }
 }
 
@@ -301,6 +372,50 @@ mod tests {
         }
         assert_eq!(Rotation::NONE, rotation);
         assert_eq!(315, Rotation::all().last().map_or(0, Rotation::degrees));
+    }
+
+    #[test]
+    fn it_should_return_to_the_start_after_a_turn_to_each_side() {
+        for (left, right) in [
+            (Rotation::QUARTER_LEFT, Rotation::QUARTER_RIGHT),
+            (Rotation::STEP_LEFT, Rotation::STEP_RIGHT),
+        ] {
+            assert_eq!(Rotation::NONE, left.turned(right));
+            assert!(left.is_to_the_left() && !right.is_to_the_left());
+        }
+        assert_eq!(90, Rotation::QUARTER_RIGHT.degrees());
+    }
+
+    #[rstest]
+    #[case(Heading::East, Heading::West)]
+    #[case(Heading::NorthEast, Heading::NorthWest)]
+    #[case(Heading::SouthEast, Heading::SouthWest)]
+    #[case(Heading::North, Heading::North)]
+    #[case(Heading::South, Heading::South)]
+    fn it_should_mirror_a_heading(#[case] heading: Heading, #[case] expected: Heading) {
+        assert_eq!(expected, heading.mirrored());
+        assert_eq!(heading, expected.mirrored());
+    }
+
+    #[rstest]
+    #[case::same_place(ColumnSide::Right, RowSide::Bottom, Cell::new(3, 2), Some(Cell::new(3, 2)))]
+    #[case::removed_on_the_right(ColumnSide::Right, RowSide::Bottom, Cell::new(6, 2), None)]
+    #[case::after_a_removed_column(ColumnSide::Left, RowSide::Bottom, Cell::new(6, 2), Some(Cell::new(2, 2)))]
+    #[case::removed_on_the_left(ColumnSide::Left, RowSide::Bottom, Cell::new(3, 2), None)]
+    #[case::after_a_new_row(ColumnSide::Right, RowSide::Top, Cell::new(3, 2), Some(Cell::new(3, 5)))]
+    fn it_should_move_the_tiles_when_the_grid_changes(
+        #[case] columns_at: ColumnSide,
+        #[case] rows_at: RowSide,
+        #[case] cell: Cell,
+        #[case] expected: Option<Cell>,
+    ) {
+        let change = GridChange {
+            columns_at,
+            rows_at,
+            size: assert_ok!(GridSize::new(6, 8)),
+        };
+
+        assert_eq!(expected, change.moved(assert_ok!(GridSize::new(10, 5)), cell));
     }
 
     #[rstest]

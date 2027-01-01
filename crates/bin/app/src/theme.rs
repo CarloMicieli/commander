@@ -13,6 +13,8 @@ pub struct Palette {
     pub accent: Color32,
     /// Lines between areas and around controls.
     pub border: Color32,
+    /// The sign of a working connection.
+    pub connected: Color32,
     /// Background of the buttons.
     pub control: Color32,
     /// Background of the track panel.
@@ -41,6 +43,7 @@ impl Palette {
 pub const DAY: Palette = Palette {
     accent: Color32::from_rgb(0x1C, 0x5A, 0x94),
     border: Color32::from_rgb(0xC5, 0xCE, 0xBF),
+    connected: Color32::from_rgb(0x1F, 0x7A, 0x48),
     control: Color32::from_rgb(0xE4, 0xE9, 0xDF),
     desk: Color32::from_rgb(0xCB, 0xD5, 0xC6),
     on_accent: Color32::from_rgb(0xFF, 0xFF, 0xFF),
@@ -52,6 +55,7 @@ pub const DAY: Palette = Palette {
 pub const NIGHT: Palette = Palette {
     accent: Color32::from_rgb(0x74, 0xB4, 0xEC),
     border: Color32::from_rgb(0x43, 0x52, 0x4B),
+    connected: Color32::from_rgb(0x3C, 0xC4, 0x7A),
     control: Color32::from_rgb(0x30, 0x3C, 0x37),
     desk: Color32::from_rgb(0x1A, 0x23, 0x20),
     on_accent: Color32::from_rgb(0x10, 0x20, 0x2E),
