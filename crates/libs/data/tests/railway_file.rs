@@ -2,6 +2,7 @@
 
 use claims::{assert_err, assert_ok, assert_ok_eq, assert_some};
 use common::layout::{LayoutError, Piece};
+use common::signal::SignalLights;
 use data::railway_file::{self, CURRENT_VERSION, RailwayFileError};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
@@ -41,7 +42,7 @@ impl Drop for Folder {
 #[test]
 fn it_should_write_the_same_document_that_it_read() {
     let layout = assert_ok!(railway_file::decode(&compress(&document())));
-    assert_eq!(19, layout.elements().count());
+    assert_eq!(24, layout.elements().count());
 
     let content = assert_ok!(railway_file::encode(&layout));
 
@@ -103,6 +104,10 @@ fn it_should_refuse_other_versions(#[case] document: Value, #[case] expected: Op
 #[case::imprecise_reference(
     "/layout/elements/5/turnout", Some(json!(9_007_199_254_740_992_u64)), "/layout/elements/5/turnout"
 )]
+#[case::no_lights("/layout/elements/9/lights", Some(json!(0)), "/layout/elements/9/lights")]
+#[case::distant_with_three_lights("/layout/elements/11/lights", Some(json!(3)), "/layout/elements/11/lights")]
+#[case::shunting_with_two_lights("/layout/elements/12/lights", Some(json!(2)), "/layout/elements/12/lights")]
+#[case::one_motor("/layout/elements/21/right", None, "/layout/elements/21")]
 #[case::empty_block("/layout/elements/13/length", Some(json!(0)), "/layout/elements/13/length")]
 fn it_should_say_where_the_document_is_not_valid(
     #[case] changed: &str,
@@ -121,6 +126,28 @@ fn it_should_say_where_the_document_is_not_valid(
         RailwayFileError::Schema { path, .. } => assert_eq!(expected, path),
         error => panic!("unexpected {error:?}"),
     }
+}
+
+#[test]
+fn it_should_read_the_signals_saved_without_their_lights() {
+    let mut document = document();
+    for index in 9..13 {
+        let signal = &mut document["layout"]["elements"][index];
+        assert_some!(assert_some!(signal.as_object_mut()).remove("lights"));
+    }
+
+    let layout = assert_ok!(railway_file::decode(&compress(&document)));
+
+    let lights: Vec<_> = layout
+        .elements()
+        .filter_map(|element| match element.piece {
+            Piece::Signal { lights, .. } => Some(lights),
+            _ => None,
+        })
+        .take(4)
+        .collect();
+    use SignalLights::{Three, Two};
+    assert_eq!(vec![Two, Two, Two, Three], lights);
 }
 
 #[test]

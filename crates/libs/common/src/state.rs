@@ -4,7 +4,7 @@ use crate::command::{DecoderFunction, FunctionState};
 use crate::id::{LocomotiveId, SignalId, TurnoutId};
 use crate::signal::SignalState;
 use crate::speed::{Direction, Speed};
-use crate::turnout::TurnoutState;
+use crate::turnout::{ThreeWayState, TurnoutState};
 use std::collections::{BTreeSet, HashMap};
 
 /// Whether a command station is connected.
@@ -98,6 +98,14 @@ impl LayoutRuntimeState {
     /// Returns the state of a signal.
     pub fn signal(&self, id: SignalId) -> SignalState {
         self.signals.get(&id).copied().unwrap_or_default()
+    }
+
+    /// Returns the state of a three-way turnout from its two motors.
+    pub fn three_way(&self, left: TurnoutId, right: TurnoutId) -> ThreeWayState {
+        ThreeWayState {
+            left: self.turnout(left),
+            right: self.turnout(right),
+        }
     }
 
     /// Returns the state of a turnout.

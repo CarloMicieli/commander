@@ -6,7 +6,7 @@
 
 use crate::message::{ImportFailure, Message, Notifier, Problem};
 use crate::storage::{self, Change};
-use common::command::{DecoderFunction, FunctionState};
+use common::command::{DecoderFunction, FunctionState, RailwayCommand};
 use common::equipment::Equipment;
 use common::id::{LocomotiveId, SignalId, TurnoutId};
 use common::layout::Layout;
@@ -15,7 +15,7 @@ use common::railway::{OperationError, Railway};
 use common::signal::{Signal, SignalAspect};
 use common::speed::{Direction, Speed};
 use common::state::LayoutRuntimeState;
-use common::turnout::{Turnout, TurnoutPosition};
+use common::turnout::{ThreeWayPosition, Turnout, TurnoutPosition};
 use data::railway_file;
 use driver::{CommandStationHandle, DriverError, EventReceiver, Ticket, command_station};
 use simulator::{Simulator, SimulatorControl};
@@ -41,6 +41,8 @@ pub enum Operation {
     ChangeDirection(LocomotiveId, Direction),
     /// Change the speed of a locomotive.
     Drive(LocomotiveId, Speed),
+    /// Open a route of a three-way turnout, with its left and its right motor.
+    MoveThreeWay(TurnoutId, TurnoutId, ThreeWayPosition),
     /// Move a turnout.
     MoveTurnout(TurnoutId, TurnoutPosition),
     /// Allow driving again after a stop.
@@ -179,23 +181,27 @@ impl Control {
         }
 
         let mut railway = lock(&self.railway);
-        let command = match operation {
-            Operation::ChangeDirection(id, direction) => railway.change_direction(id, direction),
-            Operation::Drive(id, speed) => railway.drive(id, speed),
-            Operation::MoveTurnout(id, position) => railway.move_turnout(id, position),
+        let one = |command: RailwayCommand| vec![command];
+        let commands = match operation {
+            Operation::ChangeDirection(id, direction) => railway.change_direction(id, direction).map(one),
+            Operation::Drive(id, speed) => railway.drive(id, speed).map(one),
+            Operation::MoveThreeWay(left, right, position) => {
+                railway.move_three_way(left, right, position).map(Vec::from)
+            }
+            Operation::MoveTurnout(id, position) => railway.move_turnout(id, position).map(one),
             Operation::Release => {
                 railway.release();
                 return;
             }
-            Operation::SetFunction(id, function, state) => railway.set_function(id, function, state),
-            Operation::SetSignal(id, aspect) => railway.set_signal(id, aspect),
+            Operation::SetFunction(id, function, state) => railway.set_function(id, function, state).map(one),
+            Operation::SetSignal(id, aspect) => railway.set_signal(id, aspect).map(one),
             Operation::StopAll => {
                 railway.emergency_stop();
                 return;
             }
         };
-        let command = match command {
-            Ok(command) => command,
+        let commands = match commands {
+            Ok(commands) => commands,
             Err(error) => {
                 drop(railway);
                 match error {
@@ -209,9 +215,11 @@ impl Control {
         };
         // Still under the lock, so that the driver gets the commands in the order of the state.
         let Some(handle) = handle else { return };
-        let ticket = handle.submit(command);
+        let tickets: Vec<_> = commands.into_iter().map(|command| handle.submit(command)).collect();
         drop(railway);
-        self.watch_command(ticket);
+        for ticket in tickets {
+            self.watch_command(ticket);
+        }
         self.watch_confirmation(operation);
     }
 
@@ -337,6 +345,11 @@ impl Control {
     /// Reports a turnout or a signal that does not confirm the command in time.
     fn watch_confirmation(&self, operation: Operation) {
         let problem = match operation {
+            Operation::MoveThreeWay(left, right, position) => {
+                let (left_position, right_position) = position.motors();
+                self.watch_confirmation(Operation::MoveTurnout(left, left_position));
+                return self.watch_confirmation(Operation::MoveTurnout(right, right_position));
+            }
             Operation::MoveTurnout(id, position) => Problem::TurnoutNotConfirmed(id, position),
             Operation::SetSignal(id, aspect) => Problem::SignalNotConfirmed(id, aspect),
             Operation::ChangeDirection(..)

@@ -74,14 +74,20 @@ pub fn place(layout: &Layout, template: Template, cell: Cell, preferred: Rotatio
             let piece = |span| Piece::Platform { name: None, span };
             (long(&piece, PLATFORM_LENGTH, Orientation::Horizontal), true)
         }
-        Template::Signal(kind) => {
-            let attached = signal_rotation(layout, cell, preferred);
+        Template::Signal(kind, lights) => {
+            let attached = signal_rotation(layout, cell, preferred, Rotation::STEP_RIGHT);
             let piece = Piece::Signal {
                 kind,
+                lights,
                 rotation: attached.unwrap_or(preferred),
                 signal: SignalId::random(),
             };
             (piece, attached.is_some())
+        }
+        Template::ThreeWay => {
+            let (left, right) = (TurnoutId::random(), TurnoutId::random());
+            let piece = |rotation| Piece::ThreeWay { left, right, rotation };
+            (meeting_neighbours(layout, cell, preferred, piece), true)
         }
         Template::Track(kind) => {
             let piece = |rotation| Piece::Track { kind, rotation };
@@ -128,7 +134,7 @@ pub fn relocate(layout: &Layout, element: &Element, cell: Cell) -> Placement {
     };
     let mut refusal = None;
     if let Piece::Signal { rotation, .. } = &mut moved.piece {
-        match signal_rotation(layout, cell, *rotation) {
+        match signal_rotation(layout, cell, *rotation, Rotation::STEP_RIGHT) {
             Some(attached) => *rotation = attached,
             None => refusal = Some(Refusal::NoTrack),
         }
@@ -141,22 +147,25 @@ pub fn relocate(layout: &Layout, element: &Element, cell: Cell) -> Placement {
     }
 }
 
-/// Returns the piece after the next rotation. A signal on a track stays along it.
-pub fn turn(layout: &Layout, element: &Element) -> Piece {
-    let Piece::Signal { kind, rotation, signal } = element.piece else {
-        return element.piece.turned();
-    };
-    Piece::Signal {
-        kind,
-        rotation: signal_rotation(layout, element.cell, rotation.next()).unwrap_or(rotation.next()),
-        signal,
+/// Returns the piece after a rotation. A signal on a track turns further, until it is along it.
+pub fn turn(layout: &Layout, element: &Element, by: Rotation) -> Piece {
+    let mut turned = element.piece.turned(by);
+    if let Piece::Signal { rotation, .. } = &mut turned {
+        let step = if by.is_to_the_left() {
+            Rotation::STEP_LEFT
+        } else {
+            Rotation::STEP_RIGHT
+        };
+        *rotation = signal_rotation(layout, element.cell, *rotation, step).unwrap_or(*rotation);
     }
+    turned
 }
 
-/// Returns the first rotation from `preferred` that follows the track of the tile.
-fn signal_rotation(layout: &Layout, cell: Cell, preferred: Rotation) -> Option<Rotation> {
+/// Returns the first rotation from `preferred` that follows the track of the tile. The others
+/// follow one `step` at a time.
+fn signal_rotation(layout: &Layout, cell: Cell, preferred: Rotation, step: Rotation) -> Option<Rotation> {
     let ends = layout.element_at(Layer::Track, cell)?.piece.ends();
-    rotations_from(preferred).find(|rotation| {
+    rotations_from(preferred, step).find(|rotation| {
         let heading = Heading::East.turned(*rotation);
         ends.contains(&heading) || ends.contains(&heading.opposite())
     })
@@ -181,7 +190,7 @@ fn meeting_neighbours(layout: &Layout, cell: Cell, preferred: Rotation, piece: i
 
     let mut best = piece(preferred);
     let mut best_score = 0;
-    for rotation in rotations_from(preferred) {
+    for rotation in rotations_from(preferred, Rotation::STEP_RIGHT) {
         let candidate = piece(rotation);
         let ends = candidate.ends();
         let count = |wanted: &[Heading]| ends.iter().filter(|end| wanted.contains(end)).count();
@@ -194,8 +203,8 @@ fn meeting_neighbours(layout: &Layout, cell: Cell, preferred: Rotation, piece: i
     best
 }
 
-fn rotations_from(first: Rotation) -> impl Iterator<Item = Rotation> {
-    std::iter::successors(Some(first), |rotation| Some(rotation.next())).take(Heading::ALL.len())
+fn rotations_from(first: Rotation, step: Rotation) -> impl Iterator<Item = Rotation> {
+    std::iter::successors(Some(first), move |rotation| Some(rotation.turned(step))).take(Heading::ALL.len())
 }
 
 /// Returns how many tiles from `cell` have a straight track, up to the length of a new block.

@@ -49,6 +49,12 @@ impl Speed {
     pub fn value(self) -> f32 {
         self.0
     }
+
+    /// Returns the speed as the user reads it.
+    pub fn percentage(self) -> SpeedPercentage {
+        // The value is at most 1, so the number always fits.
+        SpeedPercentage((self.0 * 100.0).round() as u8)
+    }
 }
 
 /// The direction of travel, seen from the locomotive.
@@ -83,21 +89,16 @@ impl SpeedLimit {
     pub fn km_per_hour(self) -> u16 {
         self.0
     }
-
-    /// Returns the speed in km/h of a locomotive with this top speed that runs at `speed`.
-    pub fn at(self, speed: Speed) -> KmPerHour {
-        KmPerHour(f32::from(self.0) * speed.value())
-    }
 }
 
-/// The current speed of a train on the scale of the prototype.
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-pub struct KmPerHour(f32);
+/// A speed from 0 to 100 percent of the one that the decoder reaches at its highest step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SpeedPercentage(u8);
 
-impl fmt::Display for KmPerHour {
-    /// Writes the speed without decimals.
+impl fmt::Display for SpeedPercentage {
+    /// Writes the number, without the sign.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{:.0}", self.0)
+        self.0.fmt(formatter)
     }
 }
 
@@ -141,11 +142,11 @@ mod tests {
 
     #[rstest]
     #[case(0.0, "0")]
-    #[case(0.5, "80")]
-    #[case(1.0, "160")]
-    fn it_should_scale_the_speed_from_the_top_speed(#[case] speed: f32, #[case] expected: &str) {
-        let top_speed = assert_ok!(SpeedLimit::from_km_per_hour(160));
-
-        assert_eq!(expected, top_speed.at(Speed::saturating(speed)).to_string());
+    // The lowest of the 126 steps of a decoder is not shown as a stop.
+    #[case(1.0 / 126.0, "1")]
+    #[case(0.5, "50")]
+    #[case(1.0, "100")]
+    fn it_should_show_the_speed_as_a_percentage(#[case] speed: f32, #[case] expected: &str) {
+        assert_eq!(expected, Speed::saturating(speed).percentage().to_string());
     }
 }

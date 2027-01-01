@@ -166,6 +166,14 @@ pub enum DriverEvent {
 - `DecoderFunction` lists the functions that every supported command station can control. An invalid function number cannot be expressed.
 - See [Events](events.md) for how `common` turns driver events into application events.
 
+### How a speed reaches the motor
+
+1. The throttle has 126 steps, and the application shows them as a percentage. `Speed` is the step divided by 126.
+2. The driver of a real command station converts `Speed` to a DCC speed step: 126 of them in the 128-step mode. No driver does it yet, because only the simulator works.
+3. The decoder converts the step to a voltage for the motor, with CV 2, 5 and 6 (start, maximum and middle voltage) or with the speed table of CV 67 to 94.
+
+The application therefore does not know the speed in km/h: it depends on the decoder, the motor and the load. It would have to measure each locomotive first.
+
 ## 2. Errors
 
 Each variant is a case that a caller handles differently. The errors carry data, and the UI chooses the localized message.

@@ -1,6 +1,7 @@
 //! The screen where the user draws the layout.
 
 use crate::command::EditCommand;
+use crate::grid_form::{self, GridDraft, Start};
 use crate::history::History;
 use crate::placement::{self, Placement, Refusal};
 use crate::properties::{self, Draft};
@@ -9,24 +10,27 @@ use crate::toolbox;
 use common::layout::{Cell, Element, ElementId, Layout, Piece, Rotation};
 use common::name::LabelText;
 use egui::{
-    Align2, Button, CentralPanel, CursorIcon, DragAndDrop, FontId, Frame, Id, Key, KeyboardShortcut, LayerId, Margin,
-    Modifiers, Order, Panel, PointerButton, Pos2, Rect, ScrollArea, Stroke, Ui, UiBuilder, vec2,
+    Align2, CentralPanel, CursorIcon, DragAndDrop, FontId, Frame, Id, Key, KeyboardShortcut, LayerId, Margin,
+    Modifiers, Order, Panel, PointerButton, Pos2, Rect, ScrollArea, Stroke, Ui, Vec2, vec2,
 };
 use layout::colors::DiagramColors;
+use layout::icons::{ButtonState, Icon, stacked_button};
 use layout::panel::{Canvas, Dragging, PanelAction, PanelView, Scene, element_at};
 use layout::pieces;
 use layout::texts::Texts;
 
 const COPY: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::D);
+const DELETE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::Delete);
+const MIRROR: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::M);
 const REDO: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::Z);
 const UNDO: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Z);
 
 const GHOST_OPACITY: f32 = 0.65;
-const MARGIN: f32 = 16.0;
 const PROPERTIES_WIDTH: f32 = 300.0;
 /// Space for the scroll bar, which egui draws above the content.
 const SCROLL_BAR_WIDTH: f32 = 8.0;
-const TOOLBAR_HEIGHT: f32 = 44.0;
+const TOOLBAR_BUTTON: Vec2 = vec2(58.0, 52.0);
+const TOOLBAR_HEIGHT: f32 = 68.0;
 const TOOLBOX_WIDTH: f32 = 240.0;
 
 /// What the user asked for in the editor.
@@ -63,6 +67,9 @@ enum Drag {
 pub struct Editor {
     drag: Option<Drag>,
     draft: Option<Draft>,
+    grid: Option<GridDraft>,
+    /// Whether the user started to draw, so that the size of the grid is already chosen.
+    is_started: bool,
     layout_name: Option<String>,
     /// Decides the rotation of a new piece when the tracks around do not.
     preferred: Rotation,
@@ -83,9 +90,10 @@ impl Editor {
         self.selected
     }
 
-    /// Returns the change that the user was typing. Call it before showing something else.
-    pub fn finish(&mut self) -> Option<EditCommand> {
-        self.draft.take().and_then(|draft| draft.command().ok().flatten())
+    /// Returns the changes that the user was typing. Call it before showing something else.
+    pub fn finish(&mut self) -> Vec<EditCommand> {
+        let draft = self.draft.take();
+        draft.and_then(|draft| draft.commands().ok()).unwrap_or_default()
     }
 
     /// Shows the toolbox, the panel and the settings in the space that is left.
@@ -99,6 +107,7 @@ impl Editor {
     ) -> Vec<EditorAction> {
         let mut actions = Vec::new();
         self.selected = self.selected.filter(|id| scene.layout.element(*id).is_some());
+        self.is_started |= scene.layout.elements().next().is_some();
         self.shortcuts(ui, &mut actions);
 
         let side = Frame::new()
@@ -125,6 +134,15 @@ impl Editor {
                     };
                 }
             });
+        // The settings that the user is typing are saved before a button changes the piece.
+        let mut from_toolbar = Vec::new();
+        Panel::top("editor-toolbar")
+            .exact_size(TOOLBAR_HEIGHT)
+            .frame(side.inner_margin(Margin::same(8)))
+            .resizable(false)
+            .show(ui, |ui| {
+                self.toolbar(ui, scene.layout, history, texts, &mut from_toolbar)
+            });
         Panel::right("editor-properties")
             .exact_size(PROPERTIES_WIDTH)
             .frame(side)
@@ -138,9 +156,19 @@ impl Editor {
         CentralPanel::no_frame().show(ui, |ui| {
             self.canvas(ui, scene, panel, &text, texts, &mut actions);
             let area = ui.min_rect();
-            self.toolbar(ui, area, history, texts, &mut actions);
             panel.controls(ui, area, texts);
+            if !self.is_started {
+                let start = grid_form::show_start(ui, area.center(), &mut self.grid, scene.layout.grid(), texts);
+                if let Some(start) = start {
+                    self.is_started = true;
+                    if let Start::Resize(command) = start {
+                        panel.fit();
+                        actions.push(EditorAction::Edit(command));
+                    }
+                }
+            }
         });
+        actions.extend(from_toolbar);
         actions
     }
 
@@ -156,11 +184,13 @@ impl Editor {
             }
         }
         if let Some(id) = self.selected {
-            if ui.input_mut(|input| input.consume_shortcut(&COPY)) {
-                actions.push(EditorAction::Edit(EditCommand::Copy(id)));
+            for (shortcut, command) in [(COPY, EditCommand::Copy(id)), (MIRROR, EditCommand::Mirror(id))] {
+                if ui.input_mut(|input| input.consume_shortcut(&shortcut)) {
+                    actions.push(EditorAction::Edit(command));
+                }
             }
             if ui.input_mut(|input| {
-                input.consume_key(Modifiers::NONE, Key::Delete) || input.consume_key(Modifiers::NONE, Key::Backspace)
+                input.consume_shortcut(&DELETE) || input.consume_key(Modifiers::NONE, Key::Backspace)
             }) {
                 actions.push(EditorAction::Edit(EditCommand::Delete(id)));
             }
@@ -169,7 +199,9 @@ impl Editor {
             match (self.shown_rotation, self.selected) {
                 // The next rotation that also meets the tracks around.
                 (Some(rotation), _) => self.preferred = rotation.next(),
-                (None, Some(id)) => actions.push(EditorAction::Edit(EditCommand::Turn(id))),
+                (None, Some(id)) => {
+                    actions.push(EditorAction::Edit(EditCommand::Turn(id, Rotation::STEP_RIGHT)));
+                }
                 (None, None) => {}
             }
         }
@@ -185,10 +217,20 @@ impl Editor {
     ) {
         let selected = self.selected.and_then(|id| scene.layout.element(id));
         let left = properties::follow_selection(&mut self.draft, selected, scene.equipment);
-        actions.extend(left.map(EditorAction::Edit));
+        actions.extend(left.into_iter().map(EditorAction::Edit));
         match &mut self.draft {
             Some(draft) => properties::show_piece(ui, draft, scene, texts, actions),
-            None => properties::show_layout(ui, &mut self.layout_name, scene.layout, texts, actions),
+            None => {
+                properties::show_layout(ui, &mut self.layout_name, scene.layout, texts, actions);
+                if self.is_started {
+                    ui.separator();
+                    let resize = grid_form::show_resize(ui, &mut self.grid, scene.layout, texts);
+                    if let Some(command) = resize {
+                        panel.fit();
+                        actions.push(EditorAction::Edit(command));
+                    }
+                }
+            }
         }
         ui.separator();
         if let Some(id) = properties::show_issues(ui, scene, texts) {
@@ -218,7 +260,7 @@ impl Editor {
         let still = Scene { state: None, ..*scene };
         let canvas = panel.show(ui, &still, dragging);
         let colors = DiagramColors::of(ui.ctx().theme());
-        if scene.layout.elements().next().is_none() {
+        if self.is_started && scene.layout.elements().next().is_none() {
             canvas.painter.text(
                 canvas.response.rect.center(),
                 Align2::CENTER_CENTER,
@@ -311,9 +353,10 @@ impl Editor {
         };
         let placement = placement::place(layout, template, cell, self.preferred, text);
         self.shown_rotation = match &placement.element.piece {
-            Piece::Signal { rotation, .. } | Piece::Track { rotation, .. } | Piece::Turnout { rotation, .. } => {
-                Some(*rotation)
-            }
+            Piece::Signal { rotation, .. }
+            | Piece::ThreeWay { rotation, .. }
+            | Piece::Track { rotation, .. }
+            | Piece::Turnout { rotation, .. } => Some(*rotation),
             Piece::Block { .. } | Piece::Label { .. } | Piece::Platform { .. } => None,
         };
         paint_ghost(canvas, &placement, texts);
@@ -380,37 +423,84 @@ impl Editor {
         }
     }
 
+    /// Shows the tools, the history, and what can be done with the selected piece.
     fn toolbar(
         &mut self,
         ui: &mut Ui,
-        area: Rect,
+        layout: &Layout,
         history: &History,
         texts: &dyn Texts,
         actions: &mut Vec<EditorAction>,
     ) {
-        let place = UiBuilder::new().id_salt("editor-toolbar").max_rect(Rect::from_min_size(
-            area.min + vec2(MARGIN, MARGIN),
-            vec2(area.width() - MARGIN * 2.0, TOOLBAR_HEIGHT),
-        ));
-        ui.scope_builder(place, |ui| {
-            ui.horizontal(|ui| {
-                for (key, tool) in [("editor-select", Tool::Select), ("editor-erase", Tool::Erase)] {
-                    let button = Button::new(texts.text(key)).selected(self.tool == tool);
-                    if ui.add(button).clicked() {
-                        self.tool = tool;
-                    }
+        ui.horizontal(|ui| {
+            for (icon, key, tool) in [
+                (Icon::Select, "editor-select", Tool::Select),
+                (Icon::Erase, "editor-erase", Tool::Erase),
+            ] {
+                let state = if self.tool == tool {
+                    ButtonState::Selected
+                } else {
+                    ButtonState::Enabled
+                };
+                if stacked_button(ui, icon, &texts.text(key), state, TOOLBAR_BUTTON).clicked() {
+                    self.tool = tool;
                 }
-                for (key, shortcut, is_enabled, command) in [
-                    ("editor-undo", UNDO, history.can_undo(), EditCommand::Undo),
-                    ("editor-redo", REDO, history.can_redo(), EditCommand::Redo),
-                ] {
-                    let shortcut = ui.ctx().format_shortcut(&shortcut);
-                    let response = ui.add_enabled(is_enabled, Button::new(texts.text(key)));
-                    if response.on_hover_text(shortcut).clicked() {
-                        actions.push(EditorAction::Edit(command));
-                    }
+            }
+
+            let mut button = |ui: &mut Ui, icon, key, hint: String, command: Option<EditCommand>| {
+                let state = match command {
+                    Some(_) => ButtonState::Enabled,
+                    None => ButtonState::Disabled,
+                };
+                let response = stacked_button(ui, icon, &texts.text(key), state, TOOLBAR_BUTTON)
+                    .on_hover_text(&hint)
+                    .on_disabled_hover_text(hint);
+                if response.clicked() {
+                    actions.extend(command.map(EditorAction::Edit));
                 }
-            });
+            };
+            ui.separator();
+            let shortcut = |ui: &Ui, shortcut| ui.ctx().format_shortcut(shortcut);
+            let undo = history.can_undo().then_some(EditCommand::Undo);
+            let redo = history.can_redo().then_some(EditCommand::Redo);
+            let hint = shortcut(ui, &UNDO);
+            button(ui, Icon::Undo, "editor-undo", hint, undo);
+            let hint = shortcut(ui, &REDO);
+            button(ui, Icon::Redo, "editor-redo", hint, redo);
+
+            ui.separator();
+            let selected = self.selected.and_then(|id| layout.element(id));
+            // A command that changes nothing, or that the layout would refuse, is not offered.
+            let changed = |piece: Option<Piece>, command: EditCommand| {
+                let element = selected?;
+                let after = Element {
+                    piece: piece?,
+                    ..element.clone()
+                };
+                (after != *element && layout.check(&after).is_ok()).then_some(command)
+            };
+            let turned = |by| {
+                let element = selected?;
+                changed(
+                    Some(placement::turn(layout, element, by)),
+                    EditCommand::Turn(element.id, by),
+                )
+            };
+            let hint = texts.text("editor-turn-hint");
+            let left = turned(Rotation::QUARTER_LEFT);
+            button(ui, Icon::TurnLeft, "editor-turn-left", hint.clone(), left);
+            let right = turned(Rotation::QUARTER_RIGHT);
+            button(ui, Icon::TurnRight, "editor-turn-right", hint, right);
+            let hint = shortcut(ui, &MIRROR);
+            let mirror =
+                selected.and_then(|element| changed(element.piece.mirrored(), EditCommand::Mirror(element.id)));
+            button(ui, Icon::Mirror, "editor-mirror", hint, mirror);
+            let hint = shortcut(ui, &COPY);
+            let copy = selected.map(|element| EditCommand::Copy(element.id));
+            button(ui, Icon::Copy, "editor-copy", hint, copy);
+            let hint = shortcut(ui, &DELETE);
+            let delete = selected.map(|element| EditCommand::Delete(element.id));
+            button(ui, Icon::Delete, "editor-delete", hint, delete);
         });
     }
 }
@@ -422,6 +512,7 @@ fn piece_rect(canvas: &Canvas, element: &Element) -> Rect {
         Piece::Block { .. }
         | Piece::Label { .. }
         | Piece::Platform { .. }
+        | Piece::ThreeWay { .. }
         | Piece::Track { .. }
         | Piece::Turnout { .. } => canvas.transform.bounds(element.cells()),
     }

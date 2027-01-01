@@ -11,7 +11,7 @@ use crate::locomotive::Locomotive;
 use crate::signal::SignalAspect;
 use crate::speed::{Direction, Speed};
 use crate::state::{ConnectionState, EmergencyStop, LayoutRuntimeState};
-use crate::turnout::TurnoutPosition;
+use crate::turnout::{ThreeWayPosition, TurnoutPosition};
 use thiserror::Error;
 
 /// Why the railway refuses an operation.
@@ -139,6 +139,34 @@ impl Railway {
             function,
             state: function_state,
         })
+    }
+
+    /// Opens a route of a three-way turnout. The commands are in the order to send them: the motor
+    /// of the old route closes before the other one is thrown.
+    ///
+    /// # Errors
+    /// Returns the errors of [`Self::move_turnout`]. No motor moves then.
+    pub fn move_three_way(
+        &mut self,
+        left: TurnoutId,
+        right: TurnoutId,
+        position: ThreeWayPosition,
+    ) -> Result<[RailwayCommand; 2], OperationError> {
+        for id in [left, right] {
+            let turnout = self.equipment.turnout(id).ok_or(OperationError::Unknown)?;
+            turnout.address.ok_or(OperationError::NoAddress)?;
+        }
+        let (left_position, right_position) = position.motors();
+        let left = (left, left_position);
+        let right = (right, right_position);
+        let [first, second] = match position {
+            ThreeWayPosition::Left => [right, left],
+            ThreeWayPosition::Right | ThreeWayPosition::Straight => [left, right],
+        };
+        Ok([
+            self.move_turnout(first.0, first.1)?,
+            self.move_turnout(second.0, second.1)?,
+        ])
     }
 
     /// Moves a turnout. Its state waits until the command station confirms the position.

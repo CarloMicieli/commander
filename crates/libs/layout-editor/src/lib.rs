@@ -5,6 +5,7 @@
 
 pub mod command;
 pub mod editor;
+mod grid_form;
 pub mod history;
 pub mod placement;
 mod properties;

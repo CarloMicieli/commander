@@ -12,6 +12,7 @@ mod storage;
 pub mod system_theme;
 pub mod theme;
 mod top_bar;
+mod train;
 
 /// The name of the application. It is the same in every language.
 pub const APP_NAME: &str = "Commander";

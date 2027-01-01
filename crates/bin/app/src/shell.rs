@@ -8,11 +8,11 @@ use crate::localization::Localization;
 use crate::message::{Message, Problem};
 use crate::theme;
 use crate::top_bar::{self, TopBarAction};
+use crate::train::{TrainAction, TrainController};
 use common::layout::{GridSize, Layout};
 use common::name::LayoutName;
-use eframe::egui::{
-    Align2, Area, CentralPanel, Context, Frame, Id, Key, Modal, Modifiers, Order, Ui, ViewportCommand, vec2,
-};
+use common::speed::Speed;
+use eframe::egui::{Align2, Area, CentralPanel, Context, Frame, Id, Key, Modal, Modifiers, Order, Ui, ViewportCommand};
 use layout::panel::{Dragging, PanelAction, PanelView, Scene, operate};
 use layout_editor::command::{EditCommand, EditError};
 use layout_editor::editor::{Editor, EditorAction};
@@ -25,7 +25,7 @@ const CONFIRMATION_WIDTH: f32 = 420.0;
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     /// Draw the layout.
-    Build,
+    Editor,
     /// Run the trains.
     #[default]
     Drive,
@@ -48,6 +48,7 @@ pub struct CommanderApp {
     mode: Mode,
     panel: PanelView,
     problem: Option<Problem>,
+    trains: TrainController,
 }
 
 impl CommanderApp {
@@ -73,6 +74,7 @@ impl CommanderApp {
             mode: Mode::default(),
             panel: PanelView::default(),
             problem: None,
+            trains: TrainController::default(),
         }
     }
 
@@ -89,7 +91,7 @@ impl CommanderApp {
             self.answer(action);
         }
         match self.mode {
-            Mode::Build => self.build(ui, &snapshot),
+            Mode::Editor => self.draw(ui, &snapshot),
             Mode::Drive => self.drive(ui, &snapshot),
         }
 
@@ -151,6 +153,7 @@ impl CommanderApp {
             layout,
             state: Some(&snapshot.state),
         };
+        let from_trains = self.trains.show(ui, snapshot, &self.localization);
         let mut action = None;
         let mut wants_to_build = false;
         CentralPanel::no_frame().show(ui, |ui| {
@@ -165,11 +168,37 @@ impl CommanderApp {
             self.control.perform(operation(action));
         }
         if wants_to_build {
-            self.mode = Mode::Build;
+            self.mode = Mode::Editor;
+        }
+        for action in from_trains {
+            self.control_train(action, snapshot);
         }
     }
 
-    fn build(&mut self, ui: &mut Ui, snapshot: &Snapshot) {
+    fn control_train(&mut self, action: TrainAction, snapshot: &Snapshot) {
+        match action {
+            TrainAction::Add => self.trains.add(),
+            TrainAction::Edit(id) => {
+                if let Some(train) = snapshot.equipment.locomotive(id) {
+                    self.trains.edit(train);
+                }
+            }
+            TrainAction::Operate(operation) => self.control.perform(operation),
+            TrainAction::Remove(id) => self.control.remove_locomotive(id),
+            TrainAction::Save(train) => {
+                let old = snapshot.equipment.locomotive(train.id);
+                if old.is_some_and(|old| old.address != train.address) {
+                    // Nothing could stop it later, because the old address is forgotten.
+                    self.control.perform(Operation::Drive(train.id, Speed::STOPPED));
+                }
+                self.trains.select(train.id);
+                self.control.put_locomotive(train);
+            }
+            TrainAction::Select(id) => self.trains.select(id),
+        }
+    }
+
+    fn draw(&mut self, ui: &mut Ui, snapshot: &Snapshot) {
         let Some(layout) = &self.layout else {
             return loading(ui, &self.localization);
         };
@@ -209,7 +238,7 @@ impl CommanderApp {
     }
 
     fn change_mode(&mut self, mode: Mode) {
-        if let Some(command) = self.editor.finish() {
+        for command in self.editor.finish() {
             self.edit(command);
         }
         self.mode = mode;
@@ -305,7 +334,7 @@ impl eframe::App for CommanderApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-        if let Some(command) = self.editor.finish() {
+        for command in self.editor.finish() {
             self.edit(command);
         }
         self.control.shutdown();
@@ -314,6 +343,7 @@ impl eframe::App for CommanderApp {
 
 fn operation(action: PanelAction) -> Operation {
     match action {
+        PanelAction::MoveThreeWay { left, position, right } => Operation::MoveThreeWay(left, right, position),
         PanelAction::MoveTurnout(id, position) => Operation::MoveTurnout(id, position),
         PanelAction::SetSignal(id, aspect) => Operation::SetSignal(id, aspect),
     }
@@ -328,7 +358,8 @@ fn loading(ui: &mut Ui, texts: &Localization) {
 /// Tells what to do when there is nothing to show. Returns whether the user wants to draw.
 fn no_layout(ui: &Ui, texts: &Localization) -> bool {
     Area::new(Id::unique("no-layout"))
-        .anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
+        .fixed_pos(ui.max_rect().center())
+        .pivot(Align2::CENTER_CENTER)
         .order(Order::Middle)
         .show(ui.ctx(), |ui| {
             ui.vertical_centered(|ui| {
@@ -341,7 +372,14 @@ fn no_layout(ui: &Ui, texts: &Localization) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+impl CommanderApp {
+    pub(crate) fn control(&self) -> &Control {
+        &self.control
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
     use super::*;
     use crate::files::Choice;
     use crate::localization::Locale;
@@ -376,11 +414,11 @@ mod tests {
         }
     }
 
-    fn window(locale: Locale) -> Harness<'static, CommanderApp> {
+    pub(crate) fn window(locale: Locale) -> Harness<'static, CommanderApp> {
         window_with_theme(locale, Theme::Light)
     }
 
-    fn window_with_theme(locale: Locale, theme: Theme) -> Harness<'static, CommanderApp> {
+    pub(crate) fn window_with_theme(locale: Locale, theme: Theme) -> Harness<'static, CommanderApp> {
         window_with_messages(locale, theme).0
     }
 
@@ -400,13 +438,16 @@ mod tests {
         (harness, sender)
     }
 
-    fn click(harness: &mut Harness<'_, CommanderApp>, label: &str) {
+    pub(crate) fn click(harness: &mut Harness<'_, CommanderApp>, label: &str) {
         harness.get_by_label(label).click();
         harness.run();
     }
 
     /// Draws frames until the background work makes `condition` true.
-    fn wait_until(harness: &mut Harness<'_, CommanderApp>, condition: impl Fn(&Harness<'_, CommanderApp>) -> bool) {
+    pub(crate) fn wait_until(
+        harness: &mut Harness<'_, CommanderApp>,
+        condition: impl Fn(&Harness<'_, CommanderApp>) -> bool,
+    ) {
         let start = Instant::now();
         while !condition(harness) {
             assert!(start.elapsed() < PATIENCE, "it did not happen");
@@ -483,12 +524,12 @@ mod tests {
     }
 
     #[rstest]
-    #[case(Locale::EnUs, "About Commander", ["Version", "Author", "Licence", "Repository"])]
-    #[case(Locale::ItIt, "Informazioni su Commander", ["Versione", "Autore", "Licenza", "Repository"])]
+    #[case(Locale::EnUs, "About Commander", ["Version", "Author", "Licence", "Repository", "Train drawings"])]
+    #[case(Locale::ItIt, "Informazioni su Commander", ["Versione", "Autore", "Licenza", "Repository", "Disegni dei treni"])]
     fn it_should_show_the_information_about_the_application(
         #[case] locale: Locale,
         #[case] about: &str,
-        #[case] labels: [&str; 4],
+        #[case] labels: [&str; 5],
         #[values(Theme::Dark, Theme::Light)] theme: Theme,
     ) {
         let mut harness = window_with_theme(locale, theme);
@@ -562,7 +603,7 @@ mod tests {
 
     #[rstest]
     #[case(Key::Escape, "Drive")]
-    #[case(Key::Escape, "Build")]
+    #[case(Key::Escape, "Editor")]
     #[case(Key::Space, "Drive")]
     fn it_should_stop_every_train_with_the_keyboard(#[case] key: Key, #[case] mode: &str) {
         let mut harness = window(Locale::EnUs);
@@ -579,7 +620,7 @@ mod tests {
     #[test]
     fn it_should_stop_with_the_space_bar_and_not_press_the_focused_button() {
         let mut harness = window(Locale::EnUs);
-        harness.get_by_label("Build").focus();
+        harness.get_by_label("Editor").focus();
         harness.run();
 
         harness.key_press(Key::Space);
@@ -590,18 +631,14 @@ mod tests {
     }
 
     #[rstest]
-    #[case(Locale::EnUs, "Build", "Stop all")]
-    #[case(Locale::ItIt, "Costruisci", "Ferma tutto")]
-    fn it_should_have_the_stop_button_in_the_same_place_in_every_mode(
-        #[case] locale: Locale,
-        #[case] build: &str,
-        #[case] stop: &str,
-    ) {
+    #[case(Locale::EnUs, "Stop all")]
+    #[case(Locale::ItIt, "Ferma tutto")]
+    fn it_should_have_the_stop_button_in_the_same_place_in_every_mode(#[case] locale: Locale, #[case] stop: &str) {
         let mut harness = window(locale);
         let place = harness.get_by_label(stop).rect();
         assert!(place.width() >= 100.0 && place.right() < 1024.0);
 
-        click(&mut harness, build);
+        click(&mut harness, "Editor");
         assert_eq!(place, harness.get_by_label(stop).rect());
 
         click(&mut harness, stop);
@@ -611,7 +648,7 @@ mod tests {
     #[test]
     fn it_should_not_react_to_the_space_bar_while_drawing() {
         let mut harness = window(Locale::EnUs);
-        click(&mut harness, "Build");
+        click(&mut harness, "Editor");
 
         harness.key_press(Key::Space);
         harness.run();
@@ -706,7 +743,7 @@ mod tests {
 
         click(&mut harness, "Draw the layout");
 
-        assert_eq!(Mode::Build, harness.state().mode);
+        assert_eq!(Mode::Editor, harness.state().mode);
         harness.get_by_label("Left turnout");
     }
 
@@ -715,7 +752,7 @@ mod tests {
         let (mut harness, messages) = window_with_messages(Locale::EnUs, Theme::Light);
         assert_ok!(messages.send(Message::Imported(Box::new(layout_with(turnout())))));
         harness.run();
-        click(&mut harness, "Build");
+        click(&mut harness, "Editor");
         click(&mut harness, "T1: no address");
         let address = harness.get_by_role_and_label(eframe::egui::accesskit::Role::TextInput, "Address");
         address.focus();
@@ -734,15 +771,14 @@ mod tests {
 
     #[rstest]
     fn it_should_show_both_modes_in_every_language_and_theme(
-        #[values((Locale::EnUs, "Build"), (Locale::ItIt, "Costruisci"))] language: (Locale, &str),
+        #[values(Locale::EnUs, Locale::ItIt)] locale: Locale,
         #[values(Theme::Dark, Theme::Light)] theme: Theme,
     ) {
-        let (locale, build) = language;
         let mut harness = window_with_theme(locale, theme);
         assert_matches!(&harness.state().layout, Some(_));
 
-        click(&mut harness, build);
+        click(&mut harness, "Editor");
 
-        assert_eq!(Mode::Build, harness.state().mode);
+        assert_eq!(Mode::Editor, harness.state().mode);
     }
 }

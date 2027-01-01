@@ -5,6 +5,7 @@
 
 pub mod colors;
 pub mod fonts;
+pub mod icons;
 pub mod panel;
 pub mod pieces;
 pub mod rolling_stock;

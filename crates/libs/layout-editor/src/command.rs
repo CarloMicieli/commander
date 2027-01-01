@@ -2,7 +2,7 @@
 
 use crate::placement::Refusal;
 use crate::template::Template;
-use common::layout::{Cell, ElementId, LayoutError, Piece, Rotation};
+use common::layout::{Cell, ElementId, GridChange, LayoutError, Piece, Rotation};
 use common::name::{LabelText, LayoutName};
 use common::signal::Signal;
 use common::turnout::Turnout;
@@ -17,6 +17,8 @@ pub enum EditCommand {
     Copy(ElementId),
     /// Remove a piece.
     Delete(ElementId),
+    /// Swap the left and the right of a piece.
+    Mirror(ElementId),
     /// Move a piece to another tile.
     Move(ElementId, Cell),
     /// Add a piece from the toolbox.
@@ -34,12 +36,14 @@ pub enum EditCommand {
     Redo,
     /// Change the name of the layout.
     Rename(LayoutName),
+    /// Add or remove columns and rows of the grid.
+    Resize(GridChange),
     /// Change the settings of a signal.
     SetSignal(Signal),
     /// Change the settings of a turnout.
     SetTurnout(Turnout),
-    /// Turn a piece by one step.
-    Turn(ElementId),
+    /// Turn a piece. One on a track turns until it is along the track again.
+    Turn(ElementId, Rotation),
     /// Undo the last change.
     Undo,
 }
@@ -61,8 +65,8 @@ pub enum EditError {
     /// There is no free place for a copy.
     #[error("there is no free place for the copy")]
     NoRoom,
-    /// There is nothing to undo or to redo.
-    #[error("there is nothing to undo or to redo")]
+    /// There is nothing to undo or to redo, or the mirror image of the piece is the piece itself.
+    #[error("there is nothing to do")]
     NothingToDo,
     /// The piece cannot go there.
     #[error(transparent)]

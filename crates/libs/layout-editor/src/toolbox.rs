@@ -6,7 +6,7 @@ use common::layout::{
     Cell, Element, ElementId, LabelStyle, Orientation, Piece, Rotation, Span, TrackKind, TurnoutKind,
 };
 use common::name::LabelText;
-use common::signal::SignalKind;
+use common::signal::{SignalKind, SignalLights};
 use egui::text::LayoutJob;
 use egui::{
     Align, FontSelection, Painter, Pos2, Rect, Response, RichText, Role, ScrollArea, Sense, StrokeKind, Ui, Vec2,
@@ -140,7 +140,7 @@ pub(crate) fn paint_icon(
             long_tile,
             Vec2::ZERO,
         ),
-        Template::Signal(kind) => {
+        Template::Signal(kind, lights) => {
             // A signal stands beside a track.
             let side = match kind {
                 SignalKind::MainRight => -1.0,
@@ -157,7 +157,17 @@ pub(crate) fn paint_icon(
                 offset,
             );
             let signal = SignalId::random();
-            paint(Piece::Signal { kind, rotation, signal }, ICON_SIZE, offset);
+            let piece = Piece::Signal {
+                kind,
+                lights,
+                rotation,
+                signal,
+            };
+            paint(piece, ICON_SIZE, offset);
+        }
+        Template::ThreeWay => {
+            let (left, right) = (TurnoutId::random(), TurnoutId::random());
+            paint(Piece::ThreeWay { left, right, rotation }, ICON_SIZE, Vec2::ZERO);
         }
         Template::Track(kind) => paint(Piece::Track { kind, rotation }, ICON_SIZE, Vec2::ZERO),
         Template::Turnout(kind) => {
@@ -196,15 +206,23 @@ pub(crate) fn template_key(template: Template) -> &'static str {
         Template::Label(LabelStyle::StationBlack) => "piece-station-black",
         Template::Label(LabelStyle::StationBlue) => "piece-station-blue",
         Template::Platform => "piece-platform",
-        Template::Signal(SignalKind::Distant) => "piece-signal-distant",
-        Template::Signal(SignalKind::Main) => "piece-signal-main",
-        Template::Signal(SignalKind::MainRight) => "piece-signal-main-right",
-        Template::Signal(SignalKind::Shunting) => "piece-signal-shunting",
+        Template::Signal(SignalKind::Distant, SignalLights::One) => "piece-signal-distant-1",
+        Template::Signal(SignalKind::Distant, SignalLights::Two | SignalLights::Three) => "piece-signal-distant-2",
+        Template::Signal(SignalKind::Main, SignalLights::One) => "piece-signal-main-1",
+        Template::Signal(SignalKind::Main, SignalLights::Two) => "piece-signal-main-2",
+        Template::Signal(SignalKind::Main, SignalLights::Three) => "piece-signal-main-3",
+        Template::Signal(SignalKind::MainRight, SignalLights::One) => "piece-signal-main-right-1",
+        Template::Signal(SignalKind::MainRight, SignalLights::Two) => "piece-signal-main-right-2",
+        Template::Signal(SignalKind::MainRight, SignalLights::Three) => "piece-signal-main-right-3",
+        Template::Signal(SignalKind::Shunting, _) => "piece-signal-shunting",
+        Template::ThreeWay => "piece-turnout-three-way",
         Template::Track(TrackKind::BufferStop) => "piece-buffer-stop",
         Template::Track(TrackKind::Crossing) => "piece-crossing",
         Template::Track(TrackKind::Curve) => "piece-curve",
         Template::Track(TrackKind::Straight) => "piece-straight",
         Template::Track(TrackKind::TightCurve) => "piece-tight-curve",
+        Template::Turnout(TurnoutKind::CurvedLeft) => "piece-turnout-curved-left",
+        Template::Turnout(TurnoutKind::CurvedRight) => "piece-turnout-curved-right",
         Template::Turnout(TurnoutKind::DoubleSlip) => "piece-double-slip",
         Template::Turnout(TurnoutKind::Left) => "piece-turnout-left",
         Template::Turnout(TurnoutKind::Right) => "piece-turnout-right",
@@ -218,7 +236,8 @@ pub(crate) fn template_of(piece: &Piece) -> Template {
         Piece::Block { .. } => Template::Block,
         Piece::Label { style, .. } => Template::Label(*style),
         Piece::Platform { .. } => Template::Platform,
-        Piece::Signal { kind, .. } => Template::Signal(*kind),
+        Piece::Signal { kind, lights, .. } => Template::Signal(*kind, *lights),
+        Piece::ThreeWay { .. } => Template::ThreeWay,
         Piece::Track { kind, .. } => Template::Track(*kind),
         Piece::Turnout { kind, .. } => Template::Turnout(*kind),
     }

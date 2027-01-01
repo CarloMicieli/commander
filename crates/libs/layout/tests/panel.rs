@@ -11,8 +11,8 @@ use common::layout::{
 };
 use common::name::{BlockName, LabelText, LayoutName, PlatformName, SignalName, TurnoutName};
 use common::railway::Railway;
-use common::signal::{Signal, SignalAspect, SignalKind};
-use common::turnout::{Polarity, Turnout, TurnoutPosition};
+use common::signal::{Signal, SignalAspect, SignalKind, SignalLights};
+use common::turnout::{Polarity, ThreeWayPosition, Turnout, TurnoutPosition};
 use egui::{FontDefinitions, Theme, Vec2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
@@ -71,6 +71,7 @@ fn window() -> Window {
             Cell::new(3, 2),
             Piece::Signal {
                 kind: SignalKind::Main,
+                lights: SignalLights::Two,
                 rotation,
                 signal,
             },
@@ -304,4 +305,53 @@ fn it_should_find_the_topmost_piece(window: Window) {
     let block = transform.rect(Cell::new(5, 2));
     assert!(matches!(piece_at(block.center()), Some(Piece::Block { .. })));
     assert_eq!(None, piece_at(transform.rect(Cell::new(9, 0)).center()));
+}
+
+#[rstest]
+fn it_should_open_the_routes_of_a_three_way_turnout_in_turn(mut window: Window) {
+    let [left, right] = [1, 2].map(|address| {
+        let id = TurnoutId::random();
+        window.railway.equipment_mut().put_turnout(Turnout {
+            address: Some(assert_ok!(AccessoryAddress::new(address + 100))),
+            id,
+            name: assert_ok!(TurnoutName::new(&format!("W{address}"))),
+            polarity: Polarity::Normal,
+        });
+        id
+    });
+    let element = Element {
+        cell: Cell::new(1, 5),
+        id: window.layout.next_id(),
+        piece: Piece::ThreeWay {
+            left,
+            right,
+            rotation: Rotation::NONE,
+        },
+    };
+    assert_ok!(window.layout.insert(element));
+    let mut harness = open(window, Theme::Light);
+
+    for (shown, next) in [
+        ("panel-state-unknown", ThreeWayPosition::Straight),
+        ("panel-state-closed", ThreeWayPosition::Left),
+        ("panel-state-left", ThreeWayPosition::Right),
+        ("panel-state-right", ThreeWayPosition::Straight),
+    ] {
+        harness
+            .get_by_label(format!("panel-turnout W1, W2 {shown}").as_str())
+            .click();
+        harness.run();
+        let expected = PanelAction::MoveThreeWay {
+            left,
+            position: next,
+            right,
+        };
+        assert_eq!(Some(&expected), harness.state().actions.last());
+
+        let railway = &mut harness.state_mut().railway;
+        for command in assert_ok!(railway.move_three_way(left, right, next)) {
+            confirm(railway, &command);
+        }
+        harness.run();
+    }
 }

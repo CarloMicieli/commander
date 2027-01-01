@@ -11,7 +11,7 @@ use common::locomotive::{Locomotive, SymbolId};
 use common::name::{LayoutName, LocomotiveName, TurnoutName};
 use common::speed::{Direction, Speed, SpeedLimit};
 use common::state::{ConnectionState, EmergencyStop};
-use common::turnout::{Polarity, Turnout, TurnoutPosition};
+use common::turnout::{Polarity, ThreeWayPosition, Turnout, TurnoutPosition};
 use pretty_assertions::assert_eq;
 use std::future::ready;
 use std::path::PathBuf;
@@ -335,4 +335,22 @@ fn it_should_report_files_that_cannot_be_used() {
     );
     control.export(layout(), ready(Some(folder.0.join("missing/file.railway"))));
     assert_matches!(next(&messages), Message::Problem(Problem::ExportFailed));
+}
+
+#[test]
+fn it_should_move_both_motors_of_a_three_way_turnout() {
+    let (control, _messages) = connected();
+    let (left, right) = (turnout(Some(5)), turnout(Some(6)));
+    control.edit_equipment(|equipment| {
+        equipment.put_turnout(left.clone());
+        equipment.put_turnout(right.clone());
+    });
+
+    for position in [ThreeWayPosition::Left, ThreeWayPosition::Right] {
+        control.perform(Operation::MoveThreeWay(left.id, right.id, position));
+
+        wait_until("the confirmation", || {
+            control.snapshot().state.three_way(left.id, right.id).reported() == Some(position)
+        });
+    }
 }

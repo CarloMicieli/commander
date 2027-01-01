@@ -10,8 +10,10 @@ use eframe::egui::{
     Align, Atom, AtomKind, AtomPaintArgs, Button, Frame, IntoSizedResult, Key, KeyboardShortcut, Layout, Margin,
     Modifiers, Panel, RichText, Role, SizedAtomKind, Stroke, Ui, Vec2, WidgetInfo, containers::menu::MenuButton, vec2,
 };
+use layout::icons::Icon;
 use std::sync::Arc;
 
+const DOT_SIZE: f32 = 18.0;
 const ICON_SIZE: Vec2 = vec2(18.0, 12.0);
 const ICON_LINE_WIDTH: f32 = 2.0;
 /// Shown in the menu. egui itself closes the window when this shortcut is pressed.
@@ -62,8 +64,11 @@ pub(crate) fn show(ui: &mut Ui, mode: Mode, connection: ConnectionState, texts: 
 
 fn modes(ui: &mut Ui, mode: Mode, texts: &Localization) -> Option<TopBarAction> {
     let mut chosen = None;
-    for (key, choice) in [("mode-drive", Mode::Drive), ("mode-build", Mode::Build)] {
-        let button = Button::new(texts.text(key)).selected(mode == choice);
+    for (icon, key, choice) in [
+        (Icon::Drive, "mode-drive", Mode::Drive),
+        (Icon::Editor, "mode-editor", Mode::Editor),
+    ] {
+        let button = Button::new((icon.atom(), texts.text(key))).selected(mode == choice);
         if ui.add(button).clicked() && mode != choice {
             chosen = Some(TopBarAction::ChangeMode(choice));
         }
@@ -76,7 +81,7 @@ fn stop_button(ui: &mut Ui, texts: &Localization) -> Option<TopBarAction> {
     let text = RichText::new(texts.text("stop-all"))
         .color(theme::ON_ALERT)
         .font(theme::semi_bold(17.0));
-    let button = Button::new(text)
+    let button = Button::new((Icon::StopAll.atom_in(theme::ON_ALERT), text))
         .fill(theme::STOP)
         .min_size(vec2(STOP_WIDTH, theme::CONTROL_HEIGHT));
     ui.add(button)
@@ -86,11 +91,29 @@ fn stop_button(ui: &mut Ui, texts: &Localization) -> Option<TopBarAction> {
 }
 
 fn station_button(ui: &mut Ui, connection: ConnectionState, texts: &Localization) -> Option<TopBarAction> {
-    let (key, hint, action) = match connection {
-        ConnectionState::Connected => ("station-connected", "station-disconnect", TopBarAction::Disconnect),
-        ConnectionState::Disconnected => ("station-disconnected", "station-connect", TopBarAction::Connect),
+    let (icon, key, hint, action) = match connection {
+        ConnectionState::Connected => (
+            Icon::Connected,
+            "station-connected",
+            "station-disconnect",
+            TopBarAction::Disconnect,
+        ),
+        ConnectionState::Disconnected => (
+            Icon::Disconnected,
+            "station-disconnected",
+            "station-connect",
+            TopBarAction::Connect,
+        ),
     };
-    ui.button(texts.text(key))
+    let palette = Palette::of(ui.ctx().theme());
+    let color = match connection {
+        ConnectionState::Connected => palette.connected,
+        ConnectionState::Disconnected => palette.text_muted,
+    };
+    let status = Atom::paint(Vec2::splat(DOT_SIZE), move |ui: &Ui, args: AtomPaintArgs| {
+        icon.paint(ui.painter(), args.rect, color);
+    });
+    ui.button((status, texts.text(key)))
         .on_hover_text(texts.text(hint))
         .clicked()
         .then_some(action)

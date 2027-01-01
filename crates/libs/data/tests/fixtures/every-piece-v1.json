@@ -14,16 +14,21 @@
       { "id": 7, "column": 6, "row": 0, "type": "turnout", "kind": "right", "rotation": 270, "turnout": 102 },
       { "id": 8, "column": 7, "row": 0, "type": "turnout", "kind": "wye", "rotation": 315, "turnout": 103 },
       { "id": 9, "column": 8, "row": 0, "type": "turnout", "kind": "double-slip", "rotation": 0, "turnout": 9007199254740991 },
-      { "id": 10, "column": 0, "row": 1, "type": "signal", "kind": "main", "rotation": 0, "signal": 101 },
-      { "id": 11, "column": 1, "row": 1, "type": "signal", "kind": "main-right", "rotation": 0, "signal": 102 },
-      { "id": 12, "column": 2, "row": 1, "type": "signal", "kind": "distant", "rotation": 180, "signal": 103 },
-      { "id": 13, "column": 3, "row": 1, "type": "signal", "kind": "shunting", "rotation": 90, "signal": 104 },
+      { "id": 10, "column": 0, "row": 1, "type": "signal", "kind": "main", "lights": 2, "rotation": 0, "signal": 101 },
+      { "id": 11, "column": 1, "row": 1, "type": "signal", "kind": "main-right", "lights": 2, "rotation": 0, "signal": 102 },
+      { "id": 12, "column": 2, "row": 1, "type": "signal", "kind": "distant", "lights": 2, "rotation": 180, "signal": 103 },
+      { "id": 13, "column": 3, "row": 1, "type": "signal", "kind": "shunting", "lights": 3, "rotation": 90, "signal": 104 },
       { "id": 14, "column": 0, "row": 2, "type": "block", "name": "Binario 1", "length": 4, "orientation": "horizontal" },
       { "id": 15, "column": 9, "row": 2, "type": "block", "length": 3, "orientation": "vertical" },
       { "id": 16, "column": 0, "row": 3, "type": "platform", "name": "Marciapiede 1", "length": 4, "orientation": "horizontal" },
       { "id": 17, "column": 0, "row": 4, "type": "label", "text": "Deposito", "style": "plain", "length": 2, "orientation": "horizontal" },
       { "id": 18, "column": 0, "row": 5, "type": "label", "text": "Cittaducale", "style": "station-black", "length": 5, "orientation": "horizontal" },
-      { "id": 19, "column": 0, "row": 6, "type": "label", "text": "Forlì", "style": "station-blue", "length": 5, "orientation": "horizontal" }
+      { "id": 19, "column": 0, "row": 6, "type": "label", "text": "Forlì", "style": "station-blue", "length": 5, "orientation": "horizontal" },
+      { "id": 20, "column": 9, "row": 0, "type": "turnout", "kind": "curved-left", "rotation": 0, "turnout": 104 },
+      { "id": 21, "column": 10, "row": 0, "type": "turnout", "kind": "curved-right", "rotation": 45, "turnout": 105 },
+      { "id": 22, "column": 11, "row": 0, "type": "three-way", "rotation": 90, "left": 106, "right": 107 },
+      { "id": 23, "column": 4, "row": 1, "type": "signal", "kind": "main", "lights": 1, "rotation": 0, "signal": 105 },
+      { "id": 24, "column": 5, "row": 1, "type": "signal", "kind": "main", "lights": 3, "rotation": 0, "signal": 106 }
     ]
   }
 }
