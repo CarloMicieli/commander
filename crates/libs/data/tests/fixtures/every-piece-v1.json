@@ -1,0 +1,29 @@
+{
+  "$schema": "https://raw.githubusercontent.com/CarloMicieli/commander/main/assets/schemas/railway-v1.schema.json",
+  "version": 1,
+  "layout": {
+    "name": "Stazione di prova",
+    "grid": { "columns": 20, "rows": 10 },
+    "elements": [
+      { "id": 1, "column": 0, "row": 0, "type": "track", "kind": "straight", "rotation": 0 },
+      { "id": 2, "column": 1, "row": 0, "type": "track", "kind": "curve", "rotation": 45 },
+      { "id": 3, "column": 2, "row": 0, "type": "track", "kind": "tight-curve", "rotation": 90 },
+      { "id": 4, "column": 3, "row": 0, "type": "track", "kind": "crossing", "rotation": 135 },
+      { "id": 5, "column": 4, "row": 0, "type": "track", "kind": "buffer-stop", "rotation": 180 },
+      { "id": 6, "column": 5, "row": 0, "type": "turnout", "kind": "left", "rotation": 225, "turnout": 101 },
+      { "id": 7, "column": 6, "row": 0, "type": "turnout", "kind": "right", "rotation": 270, "turnout": 102 },
+      { "id": 8, "column": 7, "row": 0, "type": "turnout", "kind": "wye", "rotation": 315, "turnout": 103 },
+      { "id": 9, "column": 8, "row": 0, "type": "turnout", "kind": "double-slip", "rotation": 0, "turnout": 9007199254740991 },
+      { "id": 10, "column": 0, "row": 1, "type": "signal", "kind": "main", "rotation": 0, "signal": 101 },
+      { "id": 11, "column": 1, "row": 1, "type": "signal", "kind": "main-right", "rotation": 0, "signal": 102 },
+      { "id": 12, "column": 2, "row": 1, "type": "signal", "kind": "distant", "rotation": 180, "signal": 103 },
+      { "id": 13, "column": 3, "row": 1, "type": "signal", "kind": "shunting", "rotation": 90, "signal": 104 },
+      { "id": 14, "column": 0, "row": 2, "type": "block", "name": "Binario 1", "length": 4, "orientation": "horizontal" },
+      { "id": 15, "column": 9, "row": 2, "type": "block", "length": 3, "orientation": "vertical" },
+      { "id": 16, "column": 0, "row": 3, "type": "platform", "name": "Marciapiede 1", "length": 4, "orientation": "horizontal" },
+      { "id": 17, "column": 0, "row": 4, "type": "label", "text": "Deposito", "style": "plain", "length": 2, "orientation": "horizontal" },
+      { "id": 18, "column": 0, "row": 5, "type": "label", "text": "Cittaducale", "style": "station-black", "length": 5, "orientation": "horizontal" },
+      { "id": 19, "column": 0, "row": 6, "type": "label", "text": "Forlì", "style": "station-blue", "length": 5, "orientation": "horizontal" }
+    ]
+  }
+}

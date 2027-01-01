@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/CarloMicieli/commander/main/assets/schemas/railway-v1.schema.json",
+  "title": "Commander layout, version 1",
+  "description": "The content of a .railway file, after decompressing it with Zstandard.",
+  "type": "object",
+  "required": ["version", "layout"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "description": "The address of this schema, for editors and other programs.",
+      "type": "string"
+    },
+    "version": {
+      "description": "The version of the format. It selects the schema.",
+      "const": 1
+    },
+    "layout": { "$ref": "#/$defs/layout" }
+  },
+  "$defs": {
+    "layout": {
+      "type": "object",
+      "required": ["name", "grid", "elements"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "grid": {
+          "description": "The number of tiles of the diagram.",
+          "type": "object",
+          "required": ["columns", "rows"],
+          "additionalProperties": false,
+          "properties": {
+            "columns": { "$ref": "#/$defs/gridSide" },
+            "rows": { "$ref": "#/$defs/gridSide" }
+          }
+        },
+        "elements": {
+          "description": "The pieces. Two pieces of the same layer cannot share a tile.",
+          "type": "array",
+          "maxItems": 200000,
+          "items": { "$ref": "#/$defs/element" }
+        }
+      }
+    },
+    "element": {
+      "type": "object",
+      "required": ["id", "column", "row", "type"],
+      "properties": {
+        "id": {
+          "description": "Identifies the piece in this file.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "column": {
+          "description": "The leftmost tile, from 0.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 199
+        },
+        "row": {
+          "description": "The highest tile, from 0.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 199
+        },
+        "type": { "enum": ["block", "label", "platform", "signal", "track", "turnout"] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "block" } } },
+          "then": { "$ref": "#/$defs/block" }
+        },
+        {
+          "if": { "properties": { "type": { "const": "label" } } },
+          "then": { "$ref": "#/$defs/label" }
+        },
+        {
+          "if": { "properties": { "type": { "const": "platform" } } },
+          "then": { "$ref": "#/$defs/platform" }
+        },
+        {
+          "if": { "properties": { "type": { "const": "signal" } } },
+          "then": { "$ref": "#/$defs/signal" }
+        },
+        {
+          "if": { "properties": { "type": { "const": "track" } } },
+          "then": { "$ref": "#/$defs/track" }
+        },
+        {
+          "if": { "properties": { "type": { "const": "turnout" } } },
+          "then": { "$ref": "#/$defs/turnout" }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "block": {
+      "description": "A section of straight track that a train can occupy.",
+      "required": ["length", "orientation"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "length": { "$ref": "#/$defs/length" },
+        "orientation": { "$ref": "#/$defs/orientation" }
+      }
+    },
+    "label": {
+      "description": "A text, such as the name of a station.",
+      "required": ["length", "orientation", "style", "text"],
+      "properties": {
+        "length": { "$ref": "#/$defs/length" },
+        "orientation": { "$ref": "#/$defs/orientation" },
+        "style": {
+          "description": "The two station styles are the Italian name signs: white on black, and white on blue.",
+          "enum": ["plain", "station-black", "station-blue"]
+        },
+        "text": { "$ref": "#/$defs/name" }
+      }
+    },
+    "platform": {
+      "description": "A platform.",
+      "required": ["length", "orientation"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "length": { "$ref": "#/$defs/length" },
+        "orientation": { "$ref": "#/$defs/orientation" }
+      }
+    },
+    "signal": {
+      "description": "An Italian light signal, to the left of its track.",
+      "required": ["kind", "rotation", "signal"],
+      "properties": {
+        "kind": { "enum": ["distant", "main", "main-right", "shunting"] },
+        "rotation": {
+          "description": "The direction of the trains that it is for: 0 is to the right.",
+          "$ref": "#/$defs/rotation"
+        },
+        "signal": { "$ref": "#/$defs/reference" }
+      }
+    },
+    "track": {
+      "description": "A track without moving parts.",
+      "required": ["kind", "rotation"],
+      "properties": {
+        "kind": { "enum": ["buffer-stop", "crossing", "curve", "straight", "tight-curve"] },
+        "rotation": { "$ref": "#/$defs/rotation" }
+      }
+    },
+    "turnout": {
+      "description": "A track with moving parts and one address.",
+      "required": ["kind", "rotation", "turnout"],
+      "properties": {
+        "kind": { "enum": ["double-slip", "left", "right", "wye"] },
+        "rotation": { "$ref": "#/$defs/rotation" },
+        "turnout": { "$ref": "#/$defs/reference" }
+      }
+    },
+    "gridSide": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+    },
+    "length": {
+      "description": "The number of tiles that the piece covers.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "\\S"
+    },
+    "orientation": {
+      "description": "Long pieces go to the right or down from their first tile.",
+      "enum": ["horizontal", "vertical"]
+    },
+    "reference": {
+      "description": "Identifies equipment that is configured in the application, and not in this file.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "rotation": {
+      "description": "The clockwise rotation in degrees.",
+      "enum": [0, 45, 90, 135, 180, 225, 270, 315]
+    }
+  }
+}
