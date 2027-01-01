@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO locomotive_cars (locomotive_id, position, symbol) VALUES (?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "a32b8268c43810bf09d5a720383aa0e90ccceed4681128b69ff378279131e73e"
+}

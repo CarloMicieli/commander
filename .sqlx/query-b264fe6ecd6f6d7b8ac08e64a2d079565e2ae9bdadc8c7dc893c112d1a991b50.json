@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO locomotives (id, address, name, position, symbol, top_speed)\n             VALUES (?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM locomotives), ?, ?)\n             ON CONFLICT (id) DO UPDATE SET\n                 address = excluded.address,\n                 name = excluded.name,\n                 symbol = excluded.symbol,\n                 top_speed = excluded.top_speed",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "b264fe6ecd6f6d7b8ac08e64a2d079565e2ae9bdadc8c7dc893c112d1a991b50"
+}

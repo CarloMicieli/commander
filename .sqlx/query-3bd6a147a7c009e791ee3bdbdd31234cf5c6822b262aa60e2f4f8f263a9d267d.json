@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO signals (id, address, name, polarity) VALUES (?, ?, ?, ?)\n             ON CONFLICT (id) DO UPDATE SET\n                 address = excluded.address,\n                 name = excluded.name,\n                 polarity = excluded.polarity",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "3bd6a147a7c009e791ee3bdbdd31234cf5c6822b262aa60e2f4f8f263a9d267d"
+}

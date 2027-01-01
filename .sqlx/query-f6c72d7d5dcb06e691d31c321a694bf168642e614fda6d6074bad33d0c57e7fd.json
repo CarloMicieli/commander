@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT locomotive_id, symbol FROM locomotive_cars ORDER BY locomotive_id, position",
+  "describe": {
+    "columns": [
+      {
+        "name": "locomotive_id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "locomotive_cars",
+            "name": "locomotive_id"
+          }
+        }
+      },
+      {
+        "name": "symbol",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "locomotive_cars",
+            "name": "symbol"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "f6c72d7d5dcb06e691d31c321a694bf168642e614fda6d6074bad33d0c57e7fd"
+}
