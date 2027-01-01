@@ -11,6 +11,7 @@ pub mod layout;
 pub mod locomotive;
 pub mod name;
 pub mod railway;
+pub mod repository;
 pub mod signal;
 pub mod speed;
 pub mod state;

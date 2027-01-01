@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM locomotive_cars WHERE locomotive_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "cdc374a3e74c6406140d2347e8d507b6d761440592ecbde8cebcacb6d6ea8ec9"
+}
