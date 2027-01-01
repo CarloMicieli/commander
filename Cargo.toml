@@ -26,6 +26,8 @@ common            = { path = "crates/libs/common" }
 driver            = { path = "crates/libs/driver" }
 
 anyhow            = "1.0.105"
+# Already used by `eframe`, for the crates that have views but no window.
+egui              = { version = "0.38.1", default-features = false }
 fluent            = "0.17.0"
 # Without the features that download schemas.
 jsonschema        = { version = "0.68.0", default-features = false }
