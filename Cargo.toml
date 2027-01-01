@@ -50,6 +50,8 @@ zbus              = { version = "5.19.3", default-features = false, features = [
 claims            = "0.8.0"
 egui_kittest      = "0.38.1"
 pretty_assertions = "1.4.1"
+# Only shapes: the symbols have no text and no images.
+resvg             = { version = "0.51.0", default-features = false }
 rstest            = "0.29.1"
 
 [workspace.dependencies.eframe]
