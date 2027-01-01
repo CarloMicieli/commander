@@ -96,3 +96,5 @@ Contributions, ideas and bug reports are welcome!
 ## 📄 License
 
 This project is licensed under the Apache License 2.0. See the [LICENSE](LICENSE) file for details.
+
+The rolling stock drawings are under the [Creative Commons Attribution-ShareAlike 3.0](assets/rolling-stock/LICENSE.md) licence. They come from [Stagniweb](https://www.stagniweb.it/mm_jlist.htm), by Giorgio Stagni and contributors, and from Rusty Shed.

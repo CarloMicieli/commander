@@ -10,8 +10,10 @@ rust-version = { workspace = true }
 version      = { workspace = true }
 
 [dependencies]
-common = { workspace = true }
-egui   = { workspace = true }
+common    = { workspace = true }
+egui      = { workspace = true }
+resvg     = { workspace = true }
+thiserror = { workspace = true }
 
 [dev-dependencies]
 claims            = { workspace = true }
