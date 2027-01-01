@@ -1,8 +1,11 @@
 //! Startup and wiring of the Commander desktop application.
 
 pub mod about;
+pub mod control;
 pub mod localization;
+pub mod message;
 pub mod shell;
+mod storage;
 #[cfg(target_os = "linux")]
 pub mod system_theme;
 pub mod theme;
