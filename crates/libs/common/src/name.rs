@@ -56,8 +56,24 @@ macro_rules! name {
 }
 
 name! {
+    /// The name of a block, such as `Binario 1`.
+    BlockName
+}
+name! {
+    /// The text of a label on the diagram.
+    LabelText
+}
+name! {
+    /// The name of a layout.
+    LayoutName
+}
+name! {
     /// The name of a locomotive, such as `E464 231`.
     LocomotiveName
+}
+name! {
+    /// The name of a platform.
+    PlatformName
 }
 name! {
     /// The name of a signal.
