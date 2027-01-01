@@ -4,6 +4,9 @@
 //! can be undone, and the rules are tested without a window.
 
 pub mod command;
+pub mod editor;
 pub mod history;
 pub mod placement;
+mod properties;
 pub mod template;
+mod toolbox;

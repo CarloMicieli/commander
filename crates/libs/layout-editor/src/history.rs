@@ -80,6 +80,8 @@ impl History {
         layout: &mut Layout,
         equipment: &mut Equipment,
     ) -> Result<Outcome, EditError> {
+        // Saving the settings of a piece must not take the selection back from the next one.
+        let selects = matches!(command, EditCommand::Copy(_) | EditCommand::Place { .. });
         let change = match command {
             EditCommand::Redo => {
                 let change = self.undone.pop().ok_or(EditError::NothingToDo)?;
@@ -149,6 +151,7 @@ impl History {
         };
         let mut outcome = apply(&change, layout, equipment)?;
         let created = complete_equipment(layout, equipment);
+        outcome.selected = outcome.selected.filter(|_| selects);
         outcome.signals.extend(created.signals);
         outcome.turnouts.extend(created.turnouts);
 

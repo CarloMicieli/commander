@@ -75,6 +75,13 @@ impl PanelView {
         self.viewport = None;
     }
 
+    /// Brings a tile to the middle of the view.
+    pub fn reveal(&mut self, cell: Cell) {
+        if let Some(viewport) = &mut self.viewport {
+            viewport.center_on(cell);
+        }
+    }
+
     /// Draws the diagram in the space that is left, and lets the user move it.
     pub fn show(&mut self, ui: &mut Ui, scene: &Scene<'_>, dragging: Dragging) -> Canvas {
         let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());

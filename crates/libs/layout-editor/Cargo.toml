@@ -11,9 +11,14 @@ version      = { workspace = true }
 
 [dependencies]
 common    = { workspace = true }
+egui      = { workspace = true }
+layout    = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
 claims            = { workspace = true }
+# The application installs its own fonts: the tests need some too.
+egui              = { workspace = true, features = ["default_fonts"] }
+egui_kittest      = { workspace = true }
 pretty_assertions = { workspace = true }
 rstest            = { workspace = true }
