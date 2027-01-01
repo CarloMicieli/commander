@@ -645,6 +645,12 @@ dependencies = [
 [[package]]
 name = "common"
 version = "0.1.0"
+dependencies = [
+ "claims",
+ "pretty_assertions",
+ "rstest",
+ "thiserror 2.0.28",
+]
 
 [[package]]
 name = "concurrent-queue"
