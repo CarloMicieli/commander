@@ -50,11 +50,12 @@ commander/
 
 Directories that do not exist yet are created when the first feature needs them. Add each new crate to `members` in the root `Cargo.toml`.
 
-`libs/common` depends on no other crate of the workspace. Only `bin/app` knows all the others. Read `docs/adr/` before an architectural change; if the change contradicts a record, raise it with the user first.
+`libs/common` depends on no other crate of the workspace. Only `bin/app` knows all the others. `docs/README.md` lists the design documents: read the relevant one before working on its subject. Read `docs/adr/` before an architectural change; if the change contradicts a record, raise it with the user first.
 
 # Hard Constraints
 
 - **Errors**: no `unwrap()` or `expect()` outside tests. Each crate returns its own typed errors.
+- **Domain types**: never expose a bare primitive (`String`, `bool`, numbers) for a domain concept in a field or signature. Use a newtype or an enum. Primitives are fine inside the newtype and at the edges: UI drafts, database rows, JSON and protocol encoding.
 - **Responsive UI**: never block an `egui` frame. Database, network and serial work runs in the background.
 - **Real hardware**: commands move physical trains.
   - Tests never talk to a real command station. Use the simulator driver or a fake.
