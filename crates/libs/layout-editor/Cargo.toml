@@ -8,3 +8,12 @@ license      = { workspace = true }
 repository   = { workspace = true }
 rust-version = { workspace = true }
 version      = { workspace = true }
+
+[dependencies]
+common    = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+claims            = { workspace = true }
+pretty_assertions = { workspace = true }
+rstest            = { workspace = true }
