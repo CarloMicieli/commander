@@ -17,19 +17,21 @@ path = "src/main.rs"
 name = "commander"
 
 [dependencies]
-anyhow      = { workspace = true }
-common      = { workspace = true }
-data        = { workspace = true }
-driver      = { workspace = true }
-eframe      = { workspace = true }
-fluent      = { workspace = true }
-layout      = { workspace = true }
-simulator   = { workspace = true }
-sys-locale  = { workspace = true }
-thiserror   = { workspace = true }
-tokio       = { workspace = true, features = ["rt-multi-thread"] }
-unic-langid = { workspace = true }
-winit       = { workspace = true }
+anyhow        = { workspace = true }
+common        = { workspace = true }
+data          = { workspace = true }
+driver        = { workspace = true }
+eframe        = { workspace = true }
+fluent        = { workspace = true }
+layout        = { workspace = true }
+layout-editor = { workspace = true }
+rfd           = { workspace = true }
+simulator     = { workspace = true }
+sys-locale    = { workspace = true }
+thiserror     = { workspace = true }
+tokio         = { workspace = true, features = ["rt-multi-thread"] }
+unic-langid   = { workspace = true }
+winit         = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { workspace = true }

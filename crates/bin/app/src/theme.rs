@@ -60,6 +60,14 @@ pub const NIGHT: Palette = Palette {
     text_muted: Color32::from_rgb(0xA6, 0xB5, 0xAC),
 };
 
+/// Background of the button that stops all trains, and of the most serious messages. It is the same
+/// in both themes, to be found without looking for it.
+pub const STOP: Color32 = Color32::from_rgb(0xB9, 0x2A, 0x24);
+/// Background of the other messages.
+pub const WARNING: Color32 = Color32::from_rgb(0x8F, 0x52, 0x00);
+/// Text on [`STOP`] and on [`WARNING`].
+pub const ON_ALERT: Color32 = Color32::WHITE;
+
 /// Height of the top bar, in points.
 pub const TOP_BAR_HEIGHT: f32 = 64.0;
 /// Smallest height of a main control, in points. It suits touch screens.

@@ -55,6 +55,8 @@ egui_kittest      = "0.38.1"
 pretty_assertions = "1.4.1"
 # Only shapes: the symbols have no text and no images.
 resvg             = { version = "0.51.0", default-features = false }
+# File dialogs of the desktop, without GTK.
+rfd               = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
 rstest            = "0.29.1"
 
 [workspace.dependencies.eframe]

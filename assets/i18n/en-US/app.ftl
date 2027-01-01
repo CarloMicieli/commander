@@ -1,5 +1,7 @@
 # Menu of the top bar
 menu-open = Menu
+menu-export = Export the layout…
+menu-import = Import a layout…
 menu-about = About Commander
 menu-quit = Quit
 
@@ -143,3 +145,49 @@ vehicle-telescope-hood-wagons = Telescopic hood wagon
 vehicle-trailer-baggage-car = Trailer with baggage space
 vehicle-trailer-car = Trailer
 vehicle-train-set = Train set
+
+# Modes and command station
+mode-build = Build
+mode-drive = Drive
+loading = Loading the layout…
+layout-new-name = My layout
+drive-no-layout = There is no layout yet
+drive-build = Draw the layout
+station-connect = Connect to the simulator
+station-connected = Simulator connected
+station-disconnect = Stop all trains and disconnect
+station-disconnected = Simulator not connected
+stop-all = Stop all
+stop-all-keys = Esc
+
+# Messages above the panel
+banner-connect = Connect
+banner-dismiss = Close
+banner-release = Release
+banner-stopped = All trains are stopped
+banner-try-again = Try again
+problem-address-in-use = Another locomotive has this address: the change is not saved
+problem-command-not-sent = The command did not reach the station
+problem-edit-refused = There is no space for the piece
+problem-export-failed = The file was not written
+problem-import-access = The file cannot be read
+problem-import-damaged = The file is damaged, or it is not a Commander layout
+problem-import-invalid = The file has a layout that is not valid
+problem-import-version = A newer version of Commander made the file
+problem-layout-damaged = The saved layout is damaged. It is now in the file layout-damaged.railway
+problem-no-address = It has no address: write it in the Build mode
+problem-not-connected = The station is not connected
+problem-not-saved = The last changes are not saved
+problem-signal-not-confirmed = The signal { $name } did not answer
+problem-station-lost = The connection to the station is lost
+problem-stop-not-sent = The stop did not reach the station: cut the power of the track
+problem-turnout-not-confirmed = The turnout { $name } did not answer
+
+# Layout files
+files-export = Export the layout
+files-import = Import a layout
+files-type = Commander layout
+import-cancel = Cancel
+import-confirm = Replace
+import-replaces = The file replaces the current layout. Export it first if you want to keep it.
+import-title = Replace the layout?
