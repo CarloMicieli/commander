@@ -47,7 +47,7 @@ pub enum EditCommand {
 /// What the application has to do after a command.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Outcome {
-    /// The piece to select.
+    /// The piece to select: a new one, or the one that an undo changed.
     pub selected: Option<ElementId>,
     /// The signals to save.
     pub signals: Vec<Signal>,

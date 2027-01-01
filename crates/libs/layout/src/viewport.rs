@@ -46,6 +46,11 @@ impl Viewport {
         self.center += before - after;
     }
 
+    /// Puts a tile in the middle of the view.
+    pub fn center_on(&mut self, cell: Cell) {
+        self.center = vec2(cell.column.into(), cell.row.into()) + Vec2::splat(0.5);
+    }
+
     /// Returns the conversion between tiles and points for `view`.
     pub fn transform(&self, view: Rect) -> Transform {
         Transform {
@@ -170,6 +175,17 @@ mod tests {
 
         let moved = viewport.transform(view()).rect(cell).center();
         assert_le!(moved.distance(anchor), 0.01);
+    }
+
+    #[test]
+    fn it_should_put_a_tile_in_the_middle() {
+        let mut viewport = Viewport::fit(grid(), view());
+        let cell = Cell::new(15, 2);
+
+        viewport.center_on(cell);
+
+        let center = viewport.transform(view()).rect(cell).center();
+        assert_le!(center.distance(view().center()), 0.01);
     }
 
     #[test]

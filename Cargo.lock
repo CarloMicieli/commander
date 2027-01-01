@@ -2328,6 +2328,9 @@ version = "0.1.0"
 dependencies = [
  "claims",
  "common",
+ "egui",
+ "egui_kittest",
+ "layout",
  "pretty_assertions",
  "rstest",
  "thiserror 2.0.28",
